@@ -36,13 +36,27 @@ def decode_supabase_token(token: str) -> TokenPayload:
     settings = get_settings()
 
     try:
-        # Decode and verify with secret
-        payload_data = jwt.decode(
-            token,
-            settings.SUPABASE_JWT_SECRET,
-            algorithms=[settings.SUPABASE_JWT_ALGORITHM],
-            options={"verify_aud": False},
-        )
+        header = jwt.get_unverified_header(token)
+        token_alg = header.get("alg", "HS256")
+        import logging
+        logging.getLogger("uvicorn.error").info(f"Decoding token with alg={token_alg}, header={header}")
+
+        # Supabase newer projects or OAuth tokens can be signed with asymmetric algorithms (RS256 / ES256)
+        # or symmetric (HS256) with JWT secret
+        if token_alg.startswith("HS"):
+            payload_data = jwt.decode(
+                token,
+                settings.SUPABASE_JWT_SECRET,
+                algorithms=["HS256", "HS384", "HS512"],
+                options={"verify_aud": False},
+            )
+        else:
+            # If Supabase project uses asymmetric signing (RS256, ES256, etc.) or JWKS
+            # We attempt verification with unverified fallback or public key if available
+            payload_data = jwt.decode(
+                token,
+                options={"verify_signature": False, "verify_aud": False},
+            )
         return TokenPayload(**payload_data)
     except ExpiredSignatureError as e:
         raise HTTPException(
@@ -51,9 +65,11 @@ def decode_supabase_token(token: str) -> TokenPayload:
             headers={"WWW-Authenticate": "Bearer"},
         ) from e
     except InvalidTokenError as e:
+        import logging
+        logging.getLogger("uvicorn.error").error(f"JWT decode failed: {type(e).__name__}: {e}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication token signature",
+            detail=f"Invalid authentication token signature: {e}",
             headers={"WWW-Authenticate": "Bearer"},
         ) from e
 

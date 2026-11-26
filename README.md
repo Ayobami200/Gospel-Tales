@@ -5,7 +5,7 @@ AI-powered film and video production management platform for creative studios.
 ## Monorepo Structure
 
 * `apps/api`: Python FastAPI backend, SQLAlchemy 2.x async, Alembic, PostgreSQL, Redis, Celery.
-* `apps/web`: Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui (Base UI + Nova preset).
+* `apps/web`: Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui.
 * `docker-compose.yml`: Local PostgreSQL 16 and Redis 7 services.
 
 ## Local Development Setup
