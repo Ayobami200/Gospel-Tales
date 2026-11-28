@@ -24,6 +24,8 @@ import {
   Trash2,
   Clock,
   LayoutGrid,
+  Mic,
+  Image as ImageIcon,
 } from "lucide-react";
 import { useStudio } from "@/components/layout/StudioContext";
 import { ThemeSwitcher } from "@/components/layout/ThemeSwitcher";
@@ -32,6 +34,7 @@ import { SlateReelIcon, ScriptQuillIcon } from "@/components/ui/StudioIcons";
 import {
   characterApi,
   environmentApi,
+  mediaApi,
   productionApi,
   scriptApi,
   storyboardApi,
@@ -79,6 +82,10 @@ export default function ProductionDetailPage() {
   const [parsing, setParsing] = useState(false);
   const [importingCast, setImportingCast] = useState(false);
   const [generatingSceneId, setGeneratingSceneId] = useState<string | null>(
+    null
+  );
+  const [renderingShotId, setRenderingShotId] = useState<string | null>(null);
+  const [voicingDialogueId, setVoicingDialogueId] = useState<string | null>(
     null
   );
   const [preview, setPreview] = useState<ScriptParseResponse | null>(null);
@@ -475,6 +482,64 @@ export default function ProductionDetailPage() {
         description: "Could not access clipboard.",
         variant: "error",
       });
+    }
+  };
+
+  const handleRenderShotFrame = async (shot: Shot) => {
+    setRenderingShotId(shot.id);
+    try {
+      const updated = await mediaApi.renderShotFrame(shot.id);
+      setShots((prev) =>
+        prev.map((s) => (s.id === updated.id ? updated : s))
+      );
+      toast({
+        title: "Storyboard frame rendered",
+        description: `Saved rendered frame for Shot ${updated.shot_number}.`,
+        variant: "success",
+      });
+    } catch (err) {
+      toast({
+        title: "Render failed",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
+    } finally {
+      setRenderingShotId(null);
+    }
+  };
+
+  const handleGenerateVoiceover = async (
+    sceneId: string,
+    dialogueId: string
+  ) => {
+    setVoicingDialogueId(dialogueId);
+    try {
+      const updatedEntry = await mediaApi.generateDialogueVoiceover(dialogueId);
+      setScenes((prev) =>
+        prev.map((sc) =>
+          sc.id === sceneId
+            ? {
+                ...sc,
+                dialogue_entries: sc.dialogue_entries.map((d) =>
+                  d.id === updatedEntry.id ? updatedEntry : d
+                ),
+              }
+            : sc
+        )
+      );
+      toast({
+        title: "Voiceover generated",
+        description: `Synthesized neural speech for ${updatedEntry.speaker_label}.`,
+        variant: "success",
+      });
+    } catch (err) {
+      toast({
+        title: "Voice generation failed",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
+    } finally {
+      setVoicingDialogueId(null);
     }
   };
 
@@ -946,29 +1011,66 @@ export default function ProductionDetailPage() {
                           Dialogue ({sc.dialogue_entries.length})
                         </div>
                         <div className="space-y-2">
-                          {sc.dialogue_entries.map((d) => (
-                            <div
-                              key={d.id}
-                              className="flex items-start gap-4 bg-[var(--s-surface-2)] p-3 rounded-xl border border-[var(--s-border)] text-xs"
-                            >
-                              <div className="min-w-[100px]">
-                                <span
-                                  className="font-semibold"
-                                  style={{ color: "var(--s-accent)" }}
-                                >
-                                  {d.speaker_label}
-                                </span>
-                                {d.delivery_notes && (
-                                  <div className="text-[10px] text-[var(--s-muted)] italic mt-0.5">
-                                    ({d.delivery_notes})
+                          {sc.dialogue_entries.map((d) => {
+                            const isVoicing = voicingDialogueId === d.id;
+                            return (
+                              <div
+                                key={d.id}
+                                className="flex flex-col gap-2.5 bg-[var(--s-surface-2)] p-3 rounded-xl border border-[var(--s-border)] text-xs"
+                              >
+                                <div className="flex items-start justify-between gap-4">
+                                  <div className="flex items-start gap-4 flex-1">
+                                    <div className="min-w-[100px]">
+                                      <span
+                                        className="font-semibold"
+                                        style={{ color: "var(--s-accent)" }}
+                                      >
+                                        {d.speaker_label}
+                                      </span>
+                                      {d.delivery_notes && (
+                                        <div className="text-[10px] text-[var(--s-muted)] italic mt-0.5">
+                                          ({d.delivery_notes})
+                                        </div>
+                                      )}
+                                    </div>
+                                    <div className="text-[var(--s-text)] flex-1 leading-relaxed">
+                                      &ldquo;{d.text}&rdquo;
+                                    </div>
                                   </div>
+
+                                  <button
+                                    onClick={() =>
+                                      handleGenerateVoiceover(sc.id, d.id)
+                                    }
+                                    disabled={isVoicing}
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--s-surface)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] text-[11px] font-medium text-[var(--s-text)] transition-colors flex-shrink-0 disabled:opacity-50"
+                                  >
+                                    {isVoicing ? (
+                                      <Loader2 className="w-3 h-3 animate-spin" />
+                                    ) : (
+                                      <Mic
+                                        className="w-3 h-3"
+                                        style={{ color: "var(--s-accent)" }}
+                                      />
+                                    )}
+                                    {isVoicing
+                                      ? "Synthesizing..."
+                                      : d.audio_url
+                                        ? "Re-Voice"
+                                        : "Generate Voice"}
+                                  </button>
+                                </div>
+
+                                {d.audio_url && (
+                                  <audio
+                                    controls
+                                    src={d.audio_url}
+                                    className="w-full h-8 rounded-lg"
+                                  />
                                 )}
                               </div>
-                              <div className="text-[var(--s-text)] flex-1 leading-relaxed">
-                                &ldquo;{d.text}&rdquo;
-                              </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       </div>
                     )}
@@ -1089,13 +1191,69 @@ export default function ProductionDetailPage() {
                         </div>
                       ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                          {sceneShots.map((sh) => (
-                            <div
-                              key={sh.id}
-                              className="group rounded-xl bg-[var(--s-surface-2)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] p-4 flex flex-col justify-between gap-3 transition-all"
-                            >
-                              <div className="space-y-2.5">
-                                <div className="flex items-center justify-between gap-2">
+                          {sceneShots.map((sh) => {
+                            const isRendering = renderingShotId === sh.id;
+                            return (
+                              <div
+                                key={sh.id}
+                                className="group rounded-xl bg-[var(--s-surface-2)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] p-4 flex flex-col justify-between gap-3 transition-all"
+                              >
+                                <div className="space-y-2.5">
+                                  {/* 16:9 Rendered Storyboard Frame */}
+                                  <div className="relative aspect-video w-full rounded-lg overflow-hidden bg-[var(--s-surface)] border border-[var(--s-border)] flex items-center justify-center">
+                                    {sh.rendered_image_url ? (
+                                      <>
+                                        <img
+                                          src={sh.rendered_image_url}
+                                          alt={`Shot ${sh.shot_number} frame`}
+                                          className="w-full h-full object-cover"
+                                        />
+                                        <button
+                                          onClick={() =>
+                                            handleRenderShotFrame(sh)
+                                          }
+                                          disabled={isRendering}
+                                          className="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/75 backdrop-blur-md border border-white/15 text-[10px] font-semibold text-white hover:bg-black/90 transition-colors disabled:opacity-50"
+                                        >
+                                          {isRendering ? (
+                                            <Loader2 className="w-3 h-3 animate-spin" />
+                                          ) : (
+                                            <Sparkles className="w-3 h-3 text-amber-400" />
+                                          )}
+                                          {isRendering
+                                            ? "Rendering..."
+                                            : "Re-Render"}
+                                        </button>
+                                      </>
+                                    ) : (
+                                      <div className="flex flex-col items-center gap-2 p-4 text-center">
+                                        <ImageIcon className="w-6 h-6 text-[var(--s-muted)] opacity-50" />
+                                        <button
+                                          onClick={() =>
+                                            handleRenderShotFrame(sh)
+                                          }
+                                          disabled={isRendering}
+                                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all disabled:opacity-50"
+                                          style={{
+                                            background:
+                                              "linear-gradient(135deg, var(--s-accent), var(--s-accent-2))",
+                                            color: "var(--s-accent-fg)",
+                                          }}
+                                        >
+                                          {isRendering ? (
+                                            <Loader2 className="w-3 h-3 animate-spin" />
+                                          ) : (
+                                            <Sparkles className="w-3 h-3" />
+                                          )}
+                                          {isRendering
+                                            ? "Rendering Frame..."
+                                            : "Render Frame"}
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  <div className="flex items-center justify-between gap-2">
                                   <div className="flex items-center gap-2">
                                     <span
                                       className="text-[10px] font-bold px-2 py-0.5 rounded-md border"
@@ -1184,7 +1342,8 @@ export default function ProductionDetailPage() {
                                 </div>
                               )}
                             </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
                     </section>

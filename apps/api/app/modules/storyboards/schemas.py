@@ -35,5 +35,7 @@ class ShotRead(ShotBase):
 
     id: uuid.UUID
     scene_id: uuid.UUID
+    media_asset_id: uuid.UUID | None = None
+    rendered_image_url: str | None = None
     created_at: datetime
     updated_at: datetime

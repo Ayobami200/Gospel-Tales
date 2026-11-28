@@ -342,3 +342,20 @@ export const storyboardApi = {
       token,
     }),
 };
+
+export const mediaApi = {
+  renderShotFrame: (shotId: string, token?: string) =>
+    apiClient<import("@/types/script").Shot>(`/media/shots/${shotId}/render`, {
+      method: "POST",
+      token,
+    }),
+
+  generateDialogueVoiceover: (dialogueId: string, token?: string) =>
+    apiClient<import("@/types/script").DialogueEntry>(
+      `/media/dialogue/${dialogueId}/voiceover`,
+      {
+        method: "POST",
+        token,
+      }
+    ),
+};

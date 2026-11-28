@@ -26,6 +26,8 @@ class DialogueEntryRead(DialogueEntryBase):
     id: uuid.UUID
     scene_id: uuid.UUID
     character_id: uuid.UUID | None = None
+    audio_media_asset_id: uuid.UUID | None = None
+    audio_url: str | None = None
     created_at: datetime
     updated_at: datetime
 

@@ -208,6 +208,12 @@ class DialogueEntry(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     text: Mapped[str] = mapped_column(Text, nullable=False)
     delivery_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     emotion: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    audio_media_asset_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("media_assets.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    audio_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
 
     scene: Mapped[Scene] = relationship(back_populates="dialogue_entries")
     character: Mapped[Character | None] = relationship(back_populates="dialogue_entries")
@@ -239,5 +245,11 @@ class Shot(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         Float, default=4.0, server_default="4.0", nullable=True
     )
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    media_asset_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("media_assets.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    rendered_image_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
 
     scene: Mapped[Scene] = relationship(back_populates="shots")

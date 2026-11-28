@@ -7,6 +7,8 @@ export interface DialogueEntry {
   text: string;
   delivery_notes?: string | null;
   emotion?: string | null;
+  audio_media_asset_id?: string | null;
+  audio_url?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -62,6 +64,8 @@ export interface Shot {
   compiled_prompt?: string | null;
   duration_seconds?: number | null;
   notes?: string | null;
+  media_asset_id?: string | null;
+  rendered_image_url?: string | null;
   created_at: string;
   updated_at: string;
 }
