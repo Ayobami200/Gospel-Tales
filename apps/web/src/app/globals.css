@@ -122,9 +122,88 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    background-color: var(--s-bg);
+    color: var(--s-text);
+    transition: background-color 0.3s ease, color 0.3s ease;
   }
   html {
     @apply font-sans;
   }
+}
+
+/* Studio Theme Variables (Default: Cinematic Gold) */
+:root,
+[data-studio-theme="gold"] {
+  --s-bg: #09090b;
+  --s-surface: #121215;
+  --s-surface-2: #19191e;
+  --s-border: rgba(255, 255, 255, 0.08);
+  --s-text: #f4f4f5;
+  --s-muted: #a1a1aa;
+  --s-accent: #f59e0b;
+  --s-accent-2: #d97706;
+  --s-accent-soft: rgba(245, 158, 11, 0.14);
+  --s-accent-border: rgba(245, 158, 11, 0.35);
+  --s-accent-fg: #09090b;
+}
+
+[data-studio-theme="crimson"] {
+  --s-bg: #0a0809;
+  --s-surface: #141012;
+  --s-surface-2: #1c1619;
+  --s-border: rgba(255, 255, 255, 0.08);
+  --s-text: #f4f4f5;
+  --s-muted: #a1a1aa;
+  --s-accent: #ef4444;
+  --s-accent-2: #b91c1c;
+  --s-accent-soft: rgba(239, 68, 68, 0.14);
+  --s-accent-border: rgba(239, 68, 68, 0.35);
+  --s-accent-fg: #ffffff;
+}
+
+[data-studio-theme="emerald"] {
+  --s-bg: #070b0a;
+  --s-surface: #0e1513;
+  --s-surface-2: #141f1c;
+  --s-border: rgba(255, 255, 255, 0.08);
+  --s-text: #f4f4f5;
+  --s-muted: #a1a1aa;
+  --s-accent: #10b981;
+  --s-accent-2: #059669;
+  --s-accent-soft: rgba(16, 185, 129, 0.14);
+  --s-accent-border: rgba(16, 185, 129, 0.35);
+  --s-accent-fg: #042f2e;
+}
+
+[data-studio-theme="daylight"] {
+  --s-bg: #f6f4ef;
+  --s-surface: #ffffff;
+  --s-surface-2: #efece4;
+  --s-border: rgba(24, 24, 27, 0.1);
+  --s-text: #18181b;
+  --s-muted: #52525b;
+  --s-accent: #b45309;
+  --s-accent-2: #92400e;
+  --s-accent-soft: rgba(180, 83, 9, 0.12);
+  --s-accent-border: rgba(180, 83, 9, 0.3);
+  --s-accent-fg: #ffffff;
+}
+
+/* Subtle studio scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(161, 161, 170, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--s-accent-border);
 }

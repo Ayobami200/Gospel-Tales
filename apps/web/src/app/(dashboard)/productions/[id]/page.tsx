@@ -1,0 +1,949 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import {
+  Sparkles,
+  ArrowLeft,
+  Layers,
+  Send,
+  Users,
+  Compass,
+  Plus,
+  Camera,
+  Sun,
+  Volume2,
+  SlidersHorizontal,
+  X,
+  Loader2,
+} from "lucide-react";
+import { useStudio } from "@/components/layout/StudioContext";
+import { ThemeSwitcher } from "@/components/layout/ThemeSwitcher";
+import { useToast } from "@/components/ui/toast";
+import { SlateReelIcon, ScriptQuillIcon } from "@/components/ui/StudioIcons";
+import { characterApi, productionApi, scriptApi } from "@/lib/api";
+import type { Episode, Production } from "@/types/production";
+import type { Scene, ScriptParseResponse } from "@/types/script";
+
+const SAMPLE_SCRIPT = `EXT. VALLEY OF ELAH - SUNRISE
+
+The morning mist clings to the rocky slopes. Two armies face each other across the deep ravine.
+
+GOLIATH
+(bellowing across the valley)
+Why come out in battle array? Choose a man for yourselves and let him come down to me!
+
+SOLDIERS whisper in terror, clutching their bronze spears.
+
+INT. ISRAELITE CAMP - CONTINUOUS
+
+DAVID, youthful and carrying a simple wooden staff, weaves through the nervous ranks. He steps toward King Saul's royal tent.
+
+DAVID
+Let no man's heart fail on account of him. Your servant will go and fight this Philistine.
+
+SAUL
+(solemnly)
+You are only a boy, and he has been a warrior from his youth.`;
+
+export default function ProductionDetailPage() {
+  const params = useParams();
+  const productionId = params.id as string;
+  const { canManage } = useStudio();
+  const { toast } = useToast();
+
+  const [production, setProduction] = useState<Production | null>(null);
+  const [episodes, setEpisodes] = useState<Episode[]>([]);
+  const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
+  const [scenes, setScenes] = useState<Scene[]>([]);
+  const [scriptText, setScriptText] = useState(SAMPLE_SCRIPT);
+
+  const [loading, setLoading] = useState(true);
+  const [parsing, setParsing] = useState(false);
+  const [importingCast, setImportingCast] = useState(false);
+  const [preview, setPreview] = useState<ScriptParseResponse | null>(null);
+  const [activeTab, setActiveTab] = useState<"editor" | "scenes">("editor");
+
+  // New Episode Modal
+  const [isEpModalOpen, setIsEpModalOpen] = useState(false);
+  const [newEpTitle, setNewEpTitle] = useState("");
+  const [newEpSynopsis, setNewEpSynopsis] = useState("");
+  const [creatingEp, setCreatingEp] = useState(false);
+
+  // Scene Direction Drawer
+  const [editingScene, setEditingScene] = useState<Scene | null>(null);
+  const [sceneTone, setSceneTone] = useState("");
+  const [sceneCamera, setSceneCamera] = useState("");
+  const [sceneLighting, setSceneLighting] = useState("");
+  const [sceneAudio, setSceneAudio] = useState("");
+  const [savingScene, setSavingScene] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function loadData() {
+      try {
+        const prod = await productionApi.getProduction(productionId);
+        if (!active) return;
+        setProduction(prod);
+
+        let eps = await productionApi.listEpisodes(productionId);
+        if (eps.length === 0) {
+          const firstEp = await productionApi.createEpisode(productionId, {
+            title: "Episode 1: The Gathering",
+            episode_number: 1,
+          });
+          eps = [firstEp];
+        }
+        if (!active) return;
+        setEpisodes(eps);
+        setSelectedEpisode(eps[0]);
+
+        const loadedScenes = await scriptApi.listScenes(eps[0].id);
+        if (!active) return;
+        setScenes(loadedScenes);
+        if (loadedScenes.length > 0) {
+          setActiveTab("scenes");
+        }
+      } catch (err) {
+        console.error(err);
+        toast({
+          title: "Failed to load production",
+          description:
+            err instanceof Error ? err.message : "Could not reach studio API.",
+          variant: "error",
+        });
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    loadData();
+    return () => {
+      active = false;
+    };
+  }, [productionId, toast]);
+
+  const handleSelectEpisode = async (ep: Episode) => {
+    setSelectedEpisode(ep);
+    setPreview(null);
+    try {
+      const loadedScenes = await scriptApi.listScenes(ep.id);
+      setScenes(loadedScenes);
+    } catch (err) {
+      toast({
+        title: "Failed to load scenes",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
+    }
+  };
+
+  const handleCreateEpisode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newEpTitle.trim()) return;
+    setCreatingEp(true);
+    try {
+      const ep = await productionApi.createEpisode(productionId, {
+        title: newEpTitle.trim(),
+        episode_number: episodes.length + 1,
+        synopsis: newEpSynopsis.trim() || undefined,
+      });
+      setEpisodes((prev) => [...prev, ep]);
+      setSelectedEpisode(ep);
+      setScenes([]);
+      setActiveTab("editor");
+      setNewEpTitle("");
+      setNewEpSynopsis("");
+      setIsEpModalOpen(false);
+      toast({
+        title: "Episode added",
+        description: `Created Episode ${ep.episode_number}: ${ep.title}`,
+        variant: "success",
+      });
+    } catch (err) {
+      toast({
+        title: "Could not create episode",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
+    } finally {
+      setCreatingEp(false);
+    }
+  };
+
+  const handleParsePreview = async () => {
+    if (!scriptText.trim()) return;
+    setParsing(true);
+    try {
+      const res = await scriptApi.parseScript(scriptText);
+      setPreview(res);
+      toast({
+        title: "Script analyzed",
+        description: `Detected ${res.total_scenes} scenes and ${res.detected_characters.length} cast members.`,
+        variant: "info",
+      });
+    } catch (err: unknown) {
+      toast({
+        title: "Parse failed",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
+    } finally {
+      setParsing(false);
+    }
+  };
+
+  const handleImportCast = async () => {
+    if (!preview || preview.detected_characters.length === 0) return;
+    setImportingCast(true);
+    try {
+      await characterApi.batchCreateFromScript(
+        preview.detected_characters,
+        productionId
+      );
+      toast({
+        title: "Cast imported to Character Bible",
+        description: `Linked ${preview.detected_characters.join(", ")} to this production.`,
+        variant: "success",
+      });
+    } catch (err: unknown) {
+      toast({
+        title: "Cast import failed",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
+    } finally {
+      setImportingCast(false);
+    }
+  };
+
+  const handleApplyBreakdown = async () => {
+    if (!selectedEpisode) {
+      toast({
+        title: "No episode selected",
+        description: "Select or create an episode first.",
+        variant: "error",
+      });
+      return;
+    }
+    if (!scriptText.trim()) {
+      toast({
+        title: "Empty screenplay",
+        description: "Enter screenplay text before saving.",
+        variant: "error",
+      });
+      return;
+    }
+    setParsing(true);
+    try {
+      const savedScenes = await scriptApi.applyBreakdown(
+        selectedEpisode.id,
+        scriptText
+      );
+      setScenes(savedScenes);
+      setPreview(null);
+      setActiveTab("scenes");
+      toast({
+        title: "Breakdown saved",
+        description: `Saved ${savedScenes.length} structured scenes into ${selectedEpisode.title}.`,
+        variant: "success",
+      });
+    } catch (err: unknown) {
+      toast({
+        title: "Failed to save breakdown",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
+    } finally {
+      setParsing(false);
+    }
+  };
+
+  const openSceneEditor = (scene: Scene) => {
+    setEditingScene(scene);
+    setSceneTone(scene.emotional_tone || "");
+    setSceneCamera(scene.camera_instructions || "");
+    setSceneLighting(scene.lighting_instructions || "");
+    setSceneAudio(scene.audio_instructions || "");
+  };
+
+  const handleSaveSceneDirection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingScene) return;
+    setSavingScene(true);
+    try {
+      const updated = await scriptApi.updateScene(editingScene.id, {
+        emotional_tone: sceneTone || undefined,
+        camera_instructions: sceneCamera || undefined,
+        lighting_instructions: sceneLighting || undefined,
+        audio_instructions: sceneAudio || undefined,
+      });
+      setScenes((prev) =>
+        prev.map((s) => (s.id === updated.id ? updated : s))
+      );
+      setEditingScene(null);
+      toast({
+        title: "Scene direction updated",
+        description: `Saved camera, lighting, and audio notes for Scene ${updated.scene_number}.`,
+        variant: "success",
+      });
+    } catch (err) {
+      toast({
+        title: "Update failed",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
+    } finally {
+      setSavingScene(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-[var(--s-muted)]">
+        <div className="flex flex-col items-center gap-3">
+          <Sparkles
+            className="w-5 h-5 animate-spin"
+            style={{ color: "var(--s-accent)" }}
+          />
+          <span className="text-xs font-medium">
+            Loading production workspace...
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {/* Top Breadcrumb Bar */}
+      <header className="relative z-30 h-16 bg-[var(--s-surface)] border-b border-[var(--s-border)] px-6 flex items-center justify-between flex-shrink-0 transition-colors duration-300">
+        <div className="flex items-center gap-3 min-w-0">
+          <Link
+            href="/dashboard"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--s-surface-2)] border border-[var(--s-border)] text-xs font-medium text-[var(--s-muted)] hover:text-[var(--s-text)] transition-colors flex-shrink-0"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Slate
+          </Link>
+          <span className="text-[var(--s-muted)]">/</span>
+          <div className="flex items-center gap-2 font-semibold text-sm tracking-tight text-[var(--s-text)] truncate">
+            <SlateReelIcon className="w-4 h-4 text-[var(--s-accent)] flex-shrink-0" />
+            <span className="truncate">{production?.title}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 flex-shrink-0">
+          <span className="hidden sm:inline text-[10px] uppercase font-semibold tracking-wider px-2.5 py-0.5 rounded-md bg-[var(--s-surface-2)] border border-[var(--s-border)] text-[var(--s-text)]">
+            {production?.production_type}
+          </span>
+          <span className="hidden sm:inline text-[11px] font-medium text-[var(--s-muted)] capitalize bg-[var(--s-surface-2)] px-2.5 py-0.5 rounded-full border border-[var(--s-border)]">
+            {production?.status.replace("_", " ")}
+          </span>
+          <ThemeSwitcher compact />
+        </div>
+      </header>
+
+      {/* Main Split Workspace */}
+      <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
+        {/* Episodes Rail */}
+        <aside className="w-full md:w-64 bg-[var(--s-surface)] border-b md:border-b-0 md:border-r border-[var(--s-border)] p-4 flex flex-col justify-between flex-shrink-0 transition-colors duration-300">
+          <div>
+            <div className="flex items-center justify-between px-1 mb-3">
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--s-muted)]">
+                Episodes ({episodes.length})
+              </span>
+              {canManage && (
+                <button
+                  onClick={() => setIsEpModalOpen(true)}
+                  className="p-1 rounded-md text-[var(--s-muted)] hover:text-[var(--s-text)] hover:bg-[var(--s-surface-2)] transition-colors"
+                  title="Add Episode"
+                  aria-label="Add Episode"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex md:flex-col gap-1.5 overflow-x-auto md:overflow-x-visible pb-1 md:pb-0">
+              {episodes.map((ep) => (
+                <button
+                  key={ep.id}
+                  onClick={() => handleSelectEpisode(ep)}
+                  className={`min-w-[180px] md:min-w-0 w-full text-left p-3 rounded-xl text-xs transition-all flex flex-col gap-1 border ${
+                    selectedEpisode?.id === ep.id
+                      ? "bg-[var(--s-accent-soft)] text-[var(--s-text)] border-[var(--s-accent-border)]"
+                      : "text-[var(--s-muted)] hover:bg-[var(--s-surface-2)] hover:text-[var(--s-text)] border-transparent"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span
+                      className="text-[10px] font-semibold uppercase"
+                      style={{ color: "var(--s-accent)" }}
+                    >
+                      Ep {ep.episode_number}
+                    </span>
+                    <span className="text-[9px] uppercase font-medium text-[var(--s-muted)]">
+                      {ep.status}
+                    </span>
+                  </div>
+                  <div className="font-medium text-xs text-[var(--s-text)] truncate">
+                    {ep.title}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="hidden md:block p-3.5 bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl text-[11px] text-[var(--s-muted)] leading-relaxed">
+            <div className="font-semibold text-[var(--s-text)] flex items-center gap-1.5 mb-1">
+              <Sparkles
+                className="w-3.5 h-3.5"
+                style={{ color: "var(--s-accent)" }}
+              />
+              Fountain Parser
+            </div>
+            Use <code style={{ color: "var(--s-accent)" }}>INT.</code> /{" "}
+            <code style={{ color: "var(--s-accent)" }}>EXT.</code> headings
+            and uppercase character cues for automatic scene breakdown.
+          </div>
+        </aside>
+
+        {/* Workspace Content */}
+        <div className="flex-1 flex flex-col overflow-hidden bg-[var(--s-bg)] transition-colors duration-300">
+          {/* Sub-header Tabs & Primary Actions */}
+          <div className="h-13 px-6 border-b border-[var(--s-border)] flex items-center justify-between bg-[var(--s-surface)]/50 flex-shrink-0 gap-4">
+            <div className="flex items-center gap-6 h-full">
+              <button
+                onClick={() => setActiveTab("editor")}
+                className={`h-full text-xs font-semibold flex items-center gap-2 border-b-2 transition-colors ${
+                  activeTab === "editor"
+                    ? "text-[var(--s-text)]"
+                    : "border-transparent text-[var(--s-muted)] hover:text-[var(--s-text)]"
+                }`}
+                style={
+                  activeTab === "editor"
+                    ? { borderColor: "var(--s-accent)" }
+                    : undefined
+                }
+              >
+                <ScriptQuillIcon className="w-3.5 h-3.5" />
+                Screenplay Editor
+              </button>
+              <button
+                onClick={() => setActiveTab("scenes")}
+                className={`h-full text-xs font-semibold flex items-center gap-2 border-b-2 transition-colors ${
+                  activeTab === "scenes"
+                    ? "text-[var(--s-text)]"
+                    : "border-transparent text-[var(--s-muted)] hover:text-[var(--s-text)]"
+                }`}
+                style={
+                  activeTab === "scenes"
+                    ? { borderColor: "var(--s-accent)" }
+                    : undefined
+                }
+              >
+                <Layers className="w-3.5 h-3.5" />
+                Scene Breakdown ({scenes.length})
+              </button>
+            </div>
+
+            {activeTab === "editor" && (
+              <div className="flex items-center gap-2.5">
+                <button
+                  onClick={handleParsePreview}
+                  disabled={parsing}
+                  className="px-3 py-1.5 rounded-lg border border-[var(--s-border)] bg-[var(--s-surface-2)] hover:border-[var(--s-accent-border)] text-xs font-medium text-[var(--s-text)] transition-colors disabled:opacity-50"
+                >
+                  {parsing ? "Parsing..." : "Analyze & Preview"}
+                </button>
+                <button
+                  onClick={handleApplyBreakdown}
+                  disabled={parsing || !selectedEpisode}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all shadow-md disabled:opacity-50"
+                  style={{
+                    background:
+                      "linear-gradient(135deg, var(--s-accent), var(--s-accent-2))",
+                    color: "var(--s-accent-fg)",
+                  }}
+                >
+                  {parsing ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                  {parsing ? "Saving..." : "Save Breakdown"}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Tab 1: Screenplay Editor & Live Preview */}
+          {activeTab === "editor" && (
+            <div className="flex-1 p-6 grid grid-cols-1 lg:grid-cols-2 gap-6 overflow-y-auto">
+              <div className="flex flex-col min-h-[460px]">
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--s-muted)]">
+                    Screenplay Draft (Fountain)
+                  </label>
+                  <span className="text-[11px] text-[var(--s-muted)]">
+                    {selectedEpisode?.title}
+                  </span>
+                </div>
+                <textarea
+                  value={scriptText}
+                  onChange={(e) => setScriptText(e.target.value)}
+                  placeholder="EXT. SCENE HEADING - DAY&#10;&#10;Action description...&#10;&#10;CHARACTER&#10;Spoken dialogue..."
+                  className="flex-1 w-full bg-[var(--s-surface)] border border-[var(--s-border)] rounded-2xl p-5 font-mono text-xs leading-relaxed text-[var(--s-text)] focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)] resize-none"
+                />
+              </div>
+
+              <div className="flex flex-col min-h-[460px]">
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--s-muted)]">
+                    Breakdown Preview
+                  </label>
+                  {preview && (
+                    <span
+                      className="text-[11px] font-medium"
+                      style={{ color: "var(--s-accent)" }}
+                    >
+                      {preview.total_scenes} Scenes Detected
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex-1 bg-[var(--s-surface)] border border-[var(--s-border)] rounded-2xl p-5 overflow-y-auto">
+                  {preview ? (
+                    <div className="space-y-4">
+                      <div className="p-3 bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2 overflow-hidden">
+                          <Users
+                            className="w-4 h-4 flex-shrink-0"
+                            style={{ color: "var(--s-accent)" }}
+                          />
+                          <div className="text-xs text-[var(--s-muted)] truncate">
+                            <span className="font-semibold text-[var(--s-text)] mr-1">
+                              Cast:
+                            </span>
+                            {preview.detected_characters.join(", ") || "None"}
+                          </div>
+                        </div>
+
+                        {preview.detected_characters.length > 0 && (
+                          <button
+                            onClick={handleImportCast}
+                            disabled={importingCast}
+                            className="px-3 py-1 rounded-lg text-[11px] font-semibold transition-colors flex-shrink-0 disabled:opacity-50"
+                            style={{
+                              background:
+                                "linear-gradient(135deg, var(--s-accent), var(--s-accent-2))",
+                              color: "var(--s-accent-fg)",
+                            }}
+                          >
+                            {importingCast ? "Importing..." : "+ Add Cast to Bible"}
+                          </button>
+                        )}
+                      </div>
+
+                      {preview.scenes.map((sc) => (
+                        <div
+                          key={sc.scene_number}
+                          className="bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl p-4 space-y-2 animate-in fade-in slide-in-from-bottom-1"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-xs text-[var(--s-text)]">
+                              Scene {sc.scene_number}: {sc.heading}
+                            </span>
+                            <span
+                              className="text-[10px] font-medium px-2 py-0.5 rounded-full border"
+                              style={{
+                                backgroundColor: "var(--s-accent-soft)",
+                                borderColor: "var(--s-accent-border)",
+                                color: "var(--s-accent)",
+                              }}
+                            >
+                              {sc.emotional_tone}
+                            </span>
+                          </div>
+                          {sc.action && (
+                            <p className="text-xs text-[var(--s-muted)] leading-relaxed">
+                              {sc.action}
+                            </p>
+                          )}
+                          <div className="text-[11px] text-[var(--s-muted)]">
+                            {sc.dialogues.length} dialogue beats
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="h-full flex flex-col items-center justify-center text-center p-8 text-[var(--s-muted)]">
+                      <div
+                        className="w-11 h-11 rounded-xl border flex items-center justify-center mb-3"
+                        style={{
+                          backgroundColor: "var(--s-accent-soft)",
+                          borderColor: "var(--s-accent-border)",
+                          color: "var(--s-accent)",
+                        }}
+                      >
+                        <Compass className="w-5 h-5" />
+                      </div>
+                      <h4 className="text-xs font-semibold text-[var(--s-text)] mb-1">
+                        Breakdown Preview Ready
+                      </h4>
+                      <p className="text-xs max-w-xs leading-relaxed">
+                        Click &ldquo;Analyze &amp; Preview&rdquo; to inspect
+                        detected scenes, cast cues, and emotional tones before
+                        saving.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Tab 2: Saved Scene Breakdown */}
+          {activeTab === "scenes" && (
+            <div className="flex-1 p-6 overflow-y-auto space-y-4">
+              {scenes.length === 0 ? (
+                <div className="border border-dashed border-[var(--s-border)] rounded-2xl p-14 text-center bg-[var(--s-surface)]/50 flex flex-col items-center justify-center">
+                  <div
+                    className="w-12 h-12 rounded-2xl border flex items-center justify-center mb-4"
+                    style={{
+                      backgroundColor: "var(--s-accent-soft)",
+                      borderColor: "var(--s-accent-border)",
+                      color: "var(--s-accent)",
+                    }}
+                  >
+                    <ScriptQuillIcon className="w-6 h-6" />
+                  </div>
+                  <h3 className="text-sm font-semibold text-[var(--s-text)]">
+                    No scenes broken down yet
+                  </h3>
+                  <p className="text-xs text-[var(--s-muted)] max-w-sm mt-1.5 mb-5 leading-relaxed">
+                    Open the Screenplay Editor and click &ldquo;Save Breakdown&rdquo;
+                    to populate structured scenes and dialogue beats.
+                  </p>
+                  <button
+                    onClick={() => setActiveTab("editor")}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold transition-colors"
+                    style={{
+                      background:
+                        "linear-gradient(135deg, var(--s-accent), var(--s-accent-2))",
+                      color: "var(--s-accent-fg)",
+                    }}
+                  >
+                    Open Screenplay Editor
+                  </button>
+                </div>
+              ) : (
+                scenes.map((sc, idx) => (
+                  <div
+                    key={sc.id}
+                    style={{ animationDelay: `${idx * 45}ms` }}
+                    className="rounded-2xl bg-[var(--s-surface)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] transition-all duration-200 p-5 space-y-4 animate-in fade-in slide-in-from-bottom-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--s-border)] pb-3.5">
+                      <div className="flex items-center gap-3">
+                        <span
+                          className="w-7 h-7 rounded-lg border flex items-center justify-center text-xs font-bold"
+                          style={{
+                            backgroundColor: "var(--s-accent-soft)",
+                            borderColor: "var(--s-accent-border)",
+                            color: "var(--s-accent)",
+                          }}
+                        >
+                          {sc.scene_number}
+                        </span>
+                        <h3 className="font-semibold text-sm text-[var(--s-text)]">
+                          {sc.title}
+                        </h3>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="text-[10px] font-medium px-2.5 py-0.5 rounded-full border"
+                          style={{
+                            backgroundColor: "var(--s-accent-soft)",
+                            borderColor: "var(--s-accent-border)",
+                            color: "var(--s-accent)",
+                          }}
+                        >
+                          {sc.emotional_tone || "Dramatic"}
+                        </span>
+                        <button
+                          onClick={() => openSceneEditor(sc)}
+                          className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--s-surface-2)] hover:border-[var(--s-accent-border)] border border-[var(--s-border)] text-[11px] font-medium text-[var(--s-text)] transition-colors"
+                        >
+                          <SlidersHorizontal
+                            className="w-3 h-3"
+                            style={{ color: "var(--s-accent)" }}
+                          />
+                          Direction Notes
+                        </button>
+                      </div>
+                    </div>
+
+                    {sc.action && (
+                      <div>
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--s-muted)] mb-1.5">
+                          Action &amp; Setting
+                        </div>
+                        <p className="text-xs text-[var(--s-text)] leading-relaxed bg-[var(--s-surface-2)] p-3.5 rounded-xl border border-[var(--s-border)]">
+                          {sc.action}
+                        </p>
+                      </div>
+                    )}
+
+                    {(sc.camera_instructions ||
+                      sc.lighting_instructions ||
+                      sc.audio_instructions) && (
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        {sc.camera_instructions && (
+                          <div className="p-3 rounded-xl bg-[var(--s-surface-2)] border border-[var(--s-border)] text-xs">
+                            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-sky-400 mb-1">
+                              <Camera className="w-3 h-3" /> Camera
+                            </div>
+                            <p className="text-[var(--s-text)]">
+                              {sc.camera_instructions}
+                            </p>
+                          </div>
+                        )}
+                        {sc.lighting_instructions && (
+                          <div className="p-3 rounded-xl bg-[var(--s-surface-2)] border border-[var(--s-border)] text-xs">
+                            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-amber-400 mb-1">
+                              <Sun className="w-3 h-3" /> Lighting
+                            </div>
+                            <p className="text-[var(--s-text)]">
+                              {sc.lighting_instructions}
+                            </p>
+                          </div>
+                        )}
+                        {sc.audio_instructions && (
+                          <div className="p-3 rounded-xl bg-[var(--s-surface-2)] border border-[var(--s-border)] text-xs">
+                            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-emerald-400 mb-1">
+                              <Volume2 className="w-3 h-3" /> Audio
+                            </div>
+                            <p className="text-[var(--s-text)]">
+                              {sc.audio_instructions}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {sc.dialogue_entries && sc.dialogue_entries.length > 0 && (
+                      <div>
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--s-muted)] mb-2">
+                          Dialogue ({sc.dialogue_entries.length})
+                        </div>
+                        <div className="space-y-2">
+                          {sc.dialogue_entries.map((d) => (
+                            <div
+                              key={d.id}
+                              className="flex items-start gap-4 bg-[var(--s-surface-2)] p-3 rounded-xl border border-[var(--s-border)] text-xs"
+                            >
+                              <div className="min-w-[100px]">
+                                <span
+                                  className="font-semibold"
+                                  style={{ color: "var(--s-accent)" }}
+                                >
+                                  {d.speaker_label}
+                                </span>
+                                {d.delivery_notes && (
+                                  <div className="text-[10px] text-[var(--s-muted)] italic mt-0.5">
+                                    ({d.delivery_notes})
+                                  </div>
+                                )}
+                              </div>
+                              <div className="text-[var(--s-text)] flex-1 leading-relaxed">
+                                &ldquo;{d.text}&rdquo;
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Add Episode Modal */}
+      {isEpModalOpen && (
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-[var(--s-surface)] border border-[var(--s-border)] rounded-2xl p-6 w-full max-w-md shadow-2xl">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-[var(--s-border)]">
+              <h3 className="text-sm font-semibold text-[var(--s-text)]">
+                New Episode
+              </h3>
+              <button
+                onClick={() => setIsEpModalOpen(false)}
+                className="text-[var(--s-muted)] hover:text-[var(--s-text)] p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateEpisode} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
+                  Episode Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder={`e.g. Episode ${episodes.length + 1}: The Confrontation`}
+                  value={newEpTitle}
+                  onChange={(e) => setNewEpTitle(e.target.value)}
+                  className="w-full bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3.5 py-2.5 text-xs text-[var(--s-text)] placeholder-[var(--s-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
+                  Synopsis
+                </label>
+                <textarea
+                  rows={3}
+                  placeholder="Optional episode summary..."
+                  value={newEpSynopsis}
+                  onChange={(e) => setNewEpSynopsis(e.target.value)}
+                  className="w-full bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3.5 py-2.5 text-xs text-[var(--s-text)] placeholder-[var(--s-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)] resize-none"
+                />
+              </div>
+              <div className="flex justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsEpModalOpen(false)}
+                  className="px-3.5 py-2 rounded-xl text-xs font-medium text-[var(--s-muted)] hover:text-[var(--s-text)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingEp}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold disabled:opacity-50"
+                  style={{
+                    background:
+                      "linear-gradient(135deg, var(--s-accent), var(--s-accent-2))",
+                    color: "var(--s-accent-fg)",
+                  }}
+                >
+                  {creatingEp && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  Create Episode
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Scene Direction Editor Modal */}
+      {editingScene && (
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-[var(--s-surface)] border border-[var(--s-border)] rounded-2xl p-6 w-full max-w-lg shadow-2xl">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-[var(--s-border)]">
+              <div>
+                <h3 className="text-sm font-semibold text-[var(--s-text)]">
+                  Scene {editingScene.scene_number} Direction
+                </h3>
+                <p className="text-[11px] text-[var(--s-muted)] mt-0.5">
+                  {editingScene.title}
+                </p>
+              </div>
+              <button
+                onClick={() => setEditingScene(null)}
+                className="text-[var(--s-muted)] hover:text-[var(--s-text)] p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveSceneDirection} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
+                  Emotional Tone
+                </label>
+                <input
+                  type="text"
+                  value={sceneTone}
+                  onChange={(e) => setSceneTone(e.target.value)}
+                  placeholder="e.g. Tense / Reverent / Dramatic"
+                  className="w-full bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3.5 py-2 text-xs text-[var(--s-text)] focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
+                  Camera Instructions
+                </label>
+                <textarea
+                  rows={2}
+                  value={sceneCamera}
+                  onChange={(e) => setSceneCamera(e.target.value)}
+                  placeholder="e.g. Low-angle tracking shot slowly pushing toward David..."
+                  className="w-full bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3.5 py-2 text-xs text-[var(--s-text)] resize-none focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
+                  Lighting Instructions
+                </label>
+                <textarea
+                  rows={2}
+                  value={sceneLighting}
+                  onChange={(e) => setSceneLighting(e.target.value)}
+                  placeholder="e.g. Golden sunrise rim light cutting through valley mist..."
+                  className="w-full bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3.5 py-2 text-xs text-[var(--s-text)] resize-none focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
+                  Audio &amp; Score Cues
+                </label>
+                <textarea
+                  rows={2}
+                  value={sceneAudio}
+                  onChange={(e) => setSceneAudio(e.target.value)}
+                  placeholder="e.g. Low war drums, wind howl, subtle strings swell..."
+                  className="w-full bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3.5 py-2 text-xs text-[var(--s-text)] resize-none focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingScene(null)}
+                  className="px-3.5 py-2 rounded-xl text-xs font-medium text-[var(--s-muted)] hover:text-[var(--s-text)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingScene}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold disabled:opacity-50"
+                  style={{
+                    background:
+                      "linear-gradient(135deg, var(--s-accent), var(--s-accent-2))",
+                    color: "var(--s-accent-fg)",
+                  }}
+                >
+                  {savingScene && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  )}
+                  Save Direction
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

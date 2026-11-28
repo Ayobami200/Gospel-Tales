@@ -49,6 +49,10 @@ export async function apiClient<T>(
     throw new Error(errorMessage);
   }
 
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
   return res.json() as Promise<T>;
 }
 
@@ -93,6 +97,17 @@ export const productionApi = {
       token,
     }),
 
+  updateProduction: (
+    id: string,
+    payload: Partial<ProductionCreatePayload>,
+    token?: string
+  ) =>
+    apiClient<Production>(`/productions/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+      token,
+    }),
+
   deleteProduction: (id: string, token?: string) =>
     apiClient<void>(`/productions/${id}`, {
       method: "DELETE",
@@ -115,4 +130,115 @@ export const productionApi = {
       body: JSON.stringify(payload),
       token,
     }),
+};
+
+export const scriptApi = {
+  parseScript: (scriptText: string, token?: string) =>
+    apiClient<import("@/types/script").ScriptParseResponse>("/scripts/parse", {
+      method: "POST",
+      body: JSON.stringify({ script_text: scriptText }),
+      token,
+    }),
+
+  applyBreakdown: (episodeId: string, scriptText: string, token?: string) =>
+    apiClient<import("@/types/script").Scene[]>(
+      `/scripts/episodes/${episodeId}/breakdown`,
+      {
+        method: "POST",
+        body: JSON.stringify({ script_text: scriptText }),
+        token,
+      }
+    ),
+
+  listScenes: (episodeId: string, token?: string) =>
+    apiClient<import("@/types/script").Scene[]>(
+      `/scripts/episodes/${episodeId}/scenes`,
+      {
+        method: "GET",
+        token,
+      }
+    ),
+
+  updateScene: (
+    sceneId: string,
+    payload: Partial<import("@/types/script").Scene>,
+    token?: string
+  ) =>
+    apiClient<import("@/types/script").Scene>(`/scripts/scenes/${sceneId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+      token,
+    }),
+};
+
+export const characterApi = {
+  listCharacters: (token?: string) =>
+    apiClient<import("@/types/character").Character[]>("/characters", {
+      method: "GET",
+      token,
+    }),
+
+  getCharacter: (id: string, token?: string) =>
+    apiClient<import("@/types/character").Character>(`/characters/${id}`, {
+      method: "GET",
+      token,
+    }),
+
+  createCharacter: (
+    payload: import("@/types/character").CharacterCreatePayload,
+    token?: string
+  ) =>
+    apiClient<import("@/types/character").Character>("/characters", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      token,
+    }),
+
+  updateCharacter: (
+    id: string,
+    payload: Partial<import("@/types/character").CharacterCreatePayload> & {
+      is_archived?: boolean;
+    },
+    token?: string
+  ) =>
+    apiClient<import("@/types/character").Character>(`/characters/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+      token,
+    }),
+
+  deleteCharacter: (id: string, token?: string) =>
+    apiClient<void>(`/characters/${id}`, {
+      method: "DELETE",
+      token,
+    }),
+
+  batchCreateFromScript: (
+    names: string[],
+    productionId?: string,
+    token?: string
+  ) =>
+    apiClient<import("@/types/character").Character[]>("/characters/batch", {
+      method: "POST",
+      body: JSON.stringify({ names, production_id: productionId }),
+      token,
+    }),
+
+  listProductionCharacters: (productionId: string, token?: string) =>
+    apiClient<import("@/types/character").Character[]>(
+      `/characters/production/${productionId}`,
+      {
+        method: "GET",
+        token,
+      }
+    ),
+
+  listVoices: (token?: string) =>
+    apiClient<import("@/types/character").VoiceProfile[]>(
+      "/characters/voices/all",
+      {
+        method: "GET",
+        token,
+      }
+    ),
 };

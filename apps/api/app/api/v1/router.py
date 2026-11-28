@@ -1,9 +1,11 @@
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import auth, health, productions, users
+from app.api.v1.endpoints import auth, characters, health, productions, scripts, users
 
 api_router = APIRouter()
 api_router.include_router(health.router, tags=["health"])
 api_router.include_router(auth.router, prefix="/auth", tags=["auth"])
 api_router.include_router(users.router, prefix="/users", tags=["users"])
 api_router.include_router(productions.router, prefix="/productions", tags=["productions"])
+api_router.include_router(scripts.router, prefix="/scripts", tags=["scripts"])
+api_router.include_router(characters.router, prefix="/characters", tags=["characters"])
