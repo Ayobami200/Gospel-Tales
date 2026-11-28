@@ -50,3 +50,29 @@ export interface ScriptParseResponse {
   scenes: ParsedScene[];
   detected_characters: string[];
 }
+
+export interface Shot {
+  id: string;
+  scene_id: string;
+  shot_number: number;
+  shot_type: string;
+  camera_angle?: string | null;
+  camera_movement?: string | null;
+  visual_description?: string | null;
+  compiled_prompt?: string | null;
+  duration_seconds?: number | null;
+  notes?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ShotCreatePayload {
+  shot_number?: number;
+  shot_type: string;
+  camera_angle?: string;
+  camera_movement?: string;
+  visual_description?: string;
+  compiled_prompt?: string;
+  duration_seconds?: number;
+  notes?: string;
+}

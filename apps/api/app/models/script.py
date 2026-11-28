@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, Index, Integer, String, Text, UniqueConstraint, Uuid, text
+from sqlalchemy import Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, Uuid, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -150,6 +150,11 @@ class Scene(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         cascade="all, delete-orphan",
         order_by="DialogueEntry.line_order",
     )
+    shots: Mapped[list[Shot]] = relationship(
+        back_populates="scene",
+        cascade="all, delete-orphan",
+        order_by="Shot.shot_number",
+    )
 
 
 class SceneCharacter(UUIDPrimaryKeyMixin, Base):
@@ -206,3 +211,33 @@ class DialogueEntry(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     scene: Mapped[Scene] = relationship(back_populates="dialogue_entries")
     character: Mapped[Character | None] = relationship(back_populates="dialogue_entries")
+
+
+class Shot(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Individual storyboard shot/frame inside a scene with compiled AI prompt."""
+
+    __tablename__ = "shots"
+    __table_args__ = (
+        UniqueConstraint("scene_id", "shot_number", name="uq_shots_scene_shot_number"),
+    )
+
+    scene_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("scenes.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    shot_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    shot_type: Mapped[str] = mapped_column(
+        String(80), default="Medium Shot", server_default="Medium Shot", nullable=False
+    )
+    camera_angle: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    camera_movement: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    visual_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    compiled_prompt: Mapped[str | None] = mapped_column(Text, nullable=True)
+    duration_seconds: Mapped[float | None] = mapped_column(
+        Float, default=4.0, server_default="4.0", nullable=True
+    )
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    scene: Mapped[Scene] = relationship(back_populates="shots")

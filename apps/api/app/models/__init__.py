@@ -16,7 +16,7 @@ from app.models.production import (
     ProductionEnvironment,
     ProductionMember,
 )
-from app.models.script import DialogueEntry, Episode, Scene, SceneCharacter, Season
+from app.models.script import DialogueEntry, Episode, Scene, SceneCharacter, Season, Shot
 from app.models.user import Role, User
 
 __all__ = [
@@ -43,6 +43,7 @@ __all__ = [
     "Scene",
     "SceneCharacter",
     "Season",
+    "Shot",
     "User",
     "VoiceProfile",
 ]

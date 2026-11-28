@@ -136,3 +136,32 @@ export function ScriptQuillIcon({ className = "w-5 h-5" }: IconProps) {
     </svg>
   );
 }
+
+export function EnvironmentSetIcon({ className = "w-5 h-5" }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+    >
+      <path
+        d="M3 19L8.5 9.5L13 15.5L16 11.5L21 19H3Z"
+        fill="currentColor"
+        fillOpacity="0.16"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+      <circle
+        cx="16.5"
+        cy="6.5"
+        r="2.25"
+        fill="currentColor"
+        fillOpacity="0.25"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+    </svg>
+  );
+}

@@ -17,14 +17,28 @@ import {
   SlidersHorizontal,
   X,
   Loader2,
+  MapPin,
+  Wand2,
+  Copy,
+  Pencil,
+  Trash2,
+  Clock,
+  LayoutGrid,
 } from "lucide-react";
 import { useStudio } from "@/components/layout/StudioContext";
 import { ThemeSwitcher } from "@/components/layout/ThemeSwitcher";
 import { useToast } from "@/components/ui/toast";
 import { SlateReelIcon, ScriptQuillIcon } from "@/components/ui/StudioIcons";
-import { characterApi, productionApi, scriptApi } from "@/lib/api";
+import {
+  characterApi,
+  environmentApi,
+  productionApi,
+  scriptApi,
+  storyboardApi,
+} from "@/lib/api";
+import type { Environment } from "@/types/environment";
 import type { Episode, Production } from "@/types/production";
-import type { Scene, ScriptParseResponse } from "@/types/script";
+import type { Scene, ScriptParseResponse, Shot } from "@/types/script";
 
 const SAMPLE_SCRIPT = `EXT. VALLEY OF ELAH - SUNRISE
 
@@ -57,13 +71,20 @@ export default function ProductionDetailPage() {
   const [episodes, setEpisodes] = useState<Episode[]>([]);
   const [selectedEpisode, setSelectedEpisode] = useState<Episode | null>(null);
   const [scenes, setScenes] = useState<Scene[]>([]);
+  const [shots, setShots] = useState<Shot[]>([]);
+  const [environments, setEnvironments] = useState<Environment[]>([]);
   const [scriptText, setScriptText] = useState(SAMPLE_SCRIPT);
 
   const [loading, setLoading] = useState(true);
   const [parsing, setParsing] = useState(false);
   const [importingCast, setImportingCast] = useState(false);
+  const [generatingSceneId, setGeneratingSceneId] = useState<string | null>(
+    null
+  );
   const [preview, setPreview] = useState<ScriptParseResponse | null>(null);
-  const [activeTab, setActiveTab] = useState<"editor" | "scenes">("editor");
+  const [activeTab, setActiveTab] = useState<
+    "editor" | "scenes" | "storyboard"
+  >("editor");
 
   // New Episode Modal
   const [isEpModalOpen, setIsEpModalOpen] = useState(false);
@@ -73,19 +94,35 @@ export default function ProductionDetailPage() {
 
   // Scene Direction Drawer
   const [editingScene, setEditingScene] = useState<Scene | null>(null);
+  const [sceneEnvironmentId, setSceneEnvironmentId] = useState("");
   const [sceneTone, setSceneTone] = useState("");
   const [sceneCamera, setSceneCamera] = useState("");
   const [sceneLighting, setSceneLighting] = useState("");
   const [sceneAudio, setSceneAudio] = useState("");
   const [savingScene, setSavingScene] = useState(false);
 
+  // Shot Create / Edit Modal
+  const [shotModalSceneId, setShotModalSceneId] = useState<string | null>(null);
+  const [editingShot, setEditingShot] = useState<Shot | null>(null);
+  const [shotType, setShotType] = useState("Medium Shot");
+  const [shotAngle, setShotAngle] = useState("");
+  const [shotMovement, setShotMovement] = useState("");
+  const [shotDuration, setShotDuration] = useState("4");
+  const [shotVisual, setShotVisual] = useState("");
+  const [shotPrompt, setShotPrompt] = useState("");
+  const [savingShot, setSavingShot] = useState(false);
+
   useEffect(() => {
     let active = true;
     async function loadData() {
       try {
-        const prod = await productionApi.getProduction(productionId);
+        const [prod, envList] = await Promise.all([
+          productionApi.getProduction(productionId),
+          environmentApi.listEnvironments(),
+        ]);
         if (!active) return;
         setProduction(prod);
+        setEnvironments(envList);
 
         let eps = await productionApi.listEpisodes(productionId);
         if (eps.length === 0) {
@@ -99,9 +136,13 @@ export default function ProductionDetailPage() {
         setEpisodes(eps);
         setSelectedEpisode(eps[0]);
 
-        const loadedScenes = await scriptApi.listScenes(eps[0].id);
+        const [loadedScenes, loadedShots] = await Promise.all([
+          scriptApi.listScenes(eps[0].id),
+          storyboardApi.listEpisodeShots(eps[0].id),
+        ]);
         if (!active) return;
         setScenes(loadedScenes);
+        setShots(loadedShots);
         if (loadedScenes.length > 0) {
           setActiveTab("scenes");
         }
@@ -127,8 +168,12 @@ export default function ProductionDetailPage() {
     setSelectedEpisode(ep);
     setPreview(null);
     try {
-      const loadedScenes = await scriptApi.listScenes(ep.id);
+      const [loadedScenes, loadedShots] = await Promise.all([
+        scriptApi.listScenes(ep.id),
+        storyboardApi.listEpisodeShots(ep.id),
+      ]);
       setScenes(loadedScenes);
+      setShots(loadedShots);
     } catch (err) {
       toast({
         title: "Failed to load scenes",
@@ -241,6 +286,7 @@ export default function ProductionDetailPage() {
         scriptText
       );
       setScenes(savedScenes);
+      setShots([]);
       setPreview(null);
       setActiveTab("scenes");
       toast({
@@ -261,6 +307,7 @@ export default function ProductionDetailPage() {
 
   const openSceneEditor = (scene: Scene) => {
     setEditingScene(scene);
+    setSceneEnvironmentId(scene.environment_id || "");
     setSceneTone(scene.emotional_tone || "");
     setSceneCamera(scene.camera_instructions || "");
     setSceneLighting(scene.lighting_instructions || "");
@@ -273,6 +320,7 @@ export default function ProductionDetailPage() {
     setSavingScene(true);
     try {
       const updated = await scriptApi.updateScene(editingScene.id, {
+        environment_id: sceneEnvironmentId || null,
         emotional_tone: sceneTone || undefined,
         camera_instructions: sceneCamera || undefined,
         lighting_instructions: sceneLighting || undefined,
@@ -295,6 +343,138 @@ export default function ProductionDetailPage() {
       });
     } finally {
       setSavingScene(false);
+    }
+  };
+
+  const handleAutoGenerateShots = async (scene: Scene) => {
+    setGeneratingSceneId(scene.id);
+    try {
+      const generated = await storyboardApi.autoGenerateSceneShots(scene.id);
+      setShots((prev) => [
+        ...prev.filter((sh) => sh.scene_id !== scene.id),
+        ...generated,
+      ]);
+      toast({
+        title: "Storyboard generated",
+        description: `Created ${generated.length} shots with compiled prompts for Scene ${scene.scene_number}.`,
+        variant: "success",
+      });
+    } catch (err) {
+      toast({
+        title: "Generation failed",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
+    } finally {
+      setGeneratingSceneId(null);
+    }
+  };
+
+  const openCreateShotModal = (sceneId: string) => {
+    setEditingShot(null);
+    setShotModalSceneId(sceneId);
+    setShotType("Medium Shot");
+    setShotAngle("Eye Level");
+    setShotMovement("Static");
+    setShotDuration("4");
+    setShotVisual("");
+    setShotPrompt("");
+  };
+
+  const openEditShotModal = (shot: Shot) => {
+    setEditingShot(shot);
+    setShotModalSceneId(shot.scene_id);
+    setShotType(shot.shot_type);
+    setShotAngle(shot.camera_angle || "");
+    setShotMovement(shot.camera_movement || "");
+    setShotDuration(String(shot.duration_seconds ?? 4));
+    setShotVisual(shot.visual_description || "");
+    setShotPrompt(shot.compiled_prompt || "");
+  };
+
+  const handleSaveShot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!shotModalSceneId) return;
+    setSavingShot(true);
+    try {
+      const durationNum = parseFloat(shotDuration) || 4.0;
+      if (editingShot) {
+        const updated = await storyboardApi.updateShot(editingShot.id, {
+          shot_type: shotType,
+          camera_angle: shotAngle || undefined,
+          camera_movement: shotMovement || undefined,
+          duration_seconds: durationNum,
+          visual_description: shotVisual || undefined,
+          compiled_prompt: shotPrompt || undefined,
+        });
+        setShots((prev) =>
+          prev.map((s) => (s.id === updated.id ? updated : s))
+        );
+        toast({
+          title: "Shot updated",
+          description: `Updated Shot ${updated.shot_number}.`,
+          variant: "success",
+        });
+      } else {
+        const created = await storyboardApi.createShot(shotModalSceneId, {
+          shot_type: shotType,
+          camera_angle: shotAngle || undefined,
+          camera_movement: shotMovement || undefined,
+          duration_seconds: durationNum,
+          visual_description: shotVisual || undefined,
+          compiled_prompt: shotPrompt || undefined,
+        });
+        setShots((prev) => [...prev, created]);
+        toast({
+          title: "Shot added",
+          description: `Added Shot ${created.shot_number} with compiled AI prompt.`,
+          variant: "success",
+        });
+      }
+      setShotModalSceneId(null);
+    } catch (err) {
+      toast({
+        title: "Save failed",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
+    } finally {
+      setSavingShot(false);
+    }
+  };
+
+  const handleDeleteShot = async (shot: Shot) => {
+    try {
+      await storyboardApi.deleteShot(shot.id);
+      setShots((prev) => prev.filter((s) => s.id !== shot.id));
+      toast({
+        title: "Shot deleted",
+        description: `Removed Shot ${shot.shot_number}.`,
+        variant: "info",
+      });
+    } catch (err) {
+      toast({
+        title: "Delete failed",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
+    }
+  };
+
+  const handleCopyPrompt = async (prompt: string) => {
+    try {
+      await navigator.clipboard.writeText(prompt);
+      toast({
+        title: "Prompt copied",
+        description: "Compiled shot prompt copied to clipboard.",
+        variant: "info",
+      });
+    } catch {
+      toast({
+        title: "Copy failed",
+        description: "Could not access clipboard.",
+        variant: "error",
+      });
     }
   };
 
@@ -445,6 +625,22 @@ export default function ProductionDetailPage() {
               >
                 <Layers className="w-3.5 h-3.5" />
                 Scene Breakdown ({scenes.length})
+              </button>
+              <button
+                onClick={() => setActiveTab("storyboard")}
+                className={`h-full text-xs font-semibold flex items-center gap-2 border-b-2 transition-colors ${
+                  activeTab === "storyboard"
+                    ? "text-[var(--s-text)]"
+                    : "border-transparent text-[var(--s-muted)] hover:text-[var(--s-text)]"
+                }`}
+                style={
+                  activeTab === "storyboard"
+                    ? { borderColor: "var(--s-accent)" }
+                    : undefined
+                }
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                Storyboard &amp; Shots ({shots.length})
               </button>
             </div>
 
@@ -663,6 +859,16 @@ export default function ProductionDetailPage() {
                       </div>
 
                       <div className="flex items-center gap-2">
+                        {sc.environment_id && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--s-surface-2)] text-[var(--s-text)] border border-[var(--s-border)]">
+                            <MapPin
+                              className="w-3 h-3"
+                              style={{ color: "var(--s-accent)" }}
+                            />
+                            {environments.find((e) => e.id === sc.environment_id)
+                              ?.name || "Linked Set"}
+                          </span>
+                        )}
                         <span
                           className="text-[10px] font-medium px-2.5 py-0.5 rounded-full border"
                           style={{
@@ -771,6 +977,222 @@ export default function ProductionDetailPage() {
               )}
             </div>
           )}
+
+          {/* Tab 3: Storyboard & Shot List */}
+          {activeTab === "storyboard" && (
+            <div className="flex-1 p-6 overflow-y-auto space-y-6">
+              {scenes.length === 0 ? (
+                <div className="border border-dashed border-[var(--s-border)] rounded-2xl p-14 text-center bg-[var(--s-surface)]/50 flex flex-col items-center justify-center">
+                  <div
+                    className="w-12 h-12 rounded-2xl border flex items-center justify-center mb-4"
+                    style={{
+                      backgroundColor: "var(--s-accent-soft)",
+                      borderColor: "var(--s-accent-border)",
+                      color: "var(--s-accent)",
+                    }}
+                  >
+                    <LayoutGrid className="w-6 h-6" />
+                  </div>
+                  <h3 className="text-sm font-semibold text-[var(--s-text)]">
+                    Break down a script first
+                  </h3>
+                  <p className="text-xs text-[var(--s-muted)] max-w-sm mt-1.5 mb-5 leading-relaxed">
+                    Save a screenplay breakdown in the Screenplay Editor to generate scenes before storyboarding shots.
+                  </p>
+                  <button
+                    onClick={() => setActiveTab("editor")}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold transition-colors"
+                    style={{
+                      background:
+                        "linear-gradient(135deg, var(--s-accent), var(--s-accent-2))",
+                      color: "var(--s-accent-fg)",
+                    }}
+                  >
+                    Open Screenplay Editor
+                  </button>
+                </div>
+              ) : (
+                scenes.map((sc) => {
+                  const sceneShots = shots
+                    .filter((sh) => sh.scene_id === sc.id)
+                    .sort((a, b) => a.shot_number - b.shot_number);
+                  const isGenerating = generatingSceneId === sc.id;
+
+                  return (
+                    <section
+                      key={sc.id}
+                      className="rounded-2xl bg-[var(--s-surface)] border border-[var(--s-border)] p-5 space-y-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--s-border)] pb-3.5">
+                        <div className="flex items-center gap-3">
+                          <span
+                            className="w-7 h-7 rounded-lg border flex items-center justify-center text-xs font-bold"
+                            style={{
+                              backgroundColor: "var(--s-accent-soft)",
+                              borderColor: "var(--s-accent-border)",
+                              color: "var(--s-accent)",
+                            }}
+                          >
+                            {sc.scene_number}
+                          </span>
+                          <div>
+                            <h3 className="font-semibold text-sm text-[var(--s-text)]">
+                              {sc.title}
+                            </h3>
+                            <p className="text-[11px] text-[var(--s-muted)]">
+                              {sceneShots.length}{" "}
+                              {sceneShots.length === 1 ? "shot" : "shots"}{" "}
+                              planned
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => openCreateShotModal(sc.id)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--s-surface-2)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] text-xs font-medium text-[var(--s-text)] transition-colors"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            Add Shot
+                          </button>
+                          <button
+                            onClick={() => handleAutoGenerateShots(sc)}
+                            disabled={isGenerating}
+                            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all disabled:opacity-50"
+                            style={{
+                              background:
+                                "linear-gradient(135deg, var(--s-accent), var(--s-accent-2))",
+                              color: "var(--s-accent-fg)",
+                            }}
+                          >
+                            {isGenerating ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Wand2 className="w-3.5 h-3.5" />
+                            )}
+                            {isGenerating
+                              ? "Generating..."
+                              : sceneShots.length > 0
+                                ? "Regenerate Shots"
+                                : "Auto-Generate Shots"}
+                          </button>
+                        </div>
+                      </div>
+
+                      {sceneShots.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-[var(--s-border)] p-8 text-center text-xs text-[var(--s-muted)]">
+                          No shots yet for Scene {sc.scene_number}. Click{" "}
+                          <span className="font-semibold text-[var(--s-text)]">
+                            Auto-Generate Shots
+                          </span>{" "}
+                          to compose a 3-shot sequence from your scene direction, environment, and character prompts.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                          {sceneShots.map((sh) => (
+                            <div
+                              key={sh.id}
+                              className="group rounded-xl bg-[var(--s-surface-2)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] p-4 flex flex-col justify-between gap-3 transition-all"
+                            >
+                              <div className="space-y-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <span
+                                      className="text-[10px] font-bold px-2 py-0.5 rounded-md border"
+                                      style={{
+                                        backgroundColor: "var(--s-accent-soft)",
+                                        borderColor: "var(--s-accent-border)",
+                                        color: "var(--s-accent)",
+                                      }}
+                                    >
+                                      Shot {sc.scene_number}
+                                      {String.fromCharCode(64 + sh.shot_number)}
+                                    </span>
+                                    <span className="text-xs font-semibold text-[var(--s-text)]">
+                                      {sh.shot_type}
+                                    </span>
+                                  </div>
+
+                                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <button
+                                      onClick={() => openEditShotModal(sh)}
+                                      className="p-1 rounded text-[var(--s-muted)] hover:text-[var(--s-text)]"
+                                      title="Edit shot"
+                                    >
+                                      <Pencil className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      onClick={() => handleDeleteShot(sh)}
+                                      className="p-1 rounded text-[var(--s-muted)] hover:text-rose-400"
+                                      title="Delete shot"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2 text-[10px] text-[var(--s-muted)]">
+                                  {sh.camera_angle && (
+                                    <span className="px-2 py-0.5 rounded bg-[var(--s-surface)] border border-[var(--s-border)]">
+                                      {sh.camera_angle}
+                                    </span>
+                                  )}
+                                  {sh.camera_movement && (
+                                    <span className="px-2 py-0.5 rounded bg-[var(--s-surface)] border border-[var(--s-border)]">
+                                      {sh.camera_movement}
+                                    </span>
+                                  )}
+                                  {sh.duration_seconds && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--s-surface)] border border-[var(--s-border)]">
+                                      <Clock className="w-2.5 h-2.5" />
+                                      {sh.duration_seconds}s
+                                    </span>
+                                  )}
+                                </div>
+
+                                {sh.visual_description && (
+                                  <p className="text-xs text-[var(--s-text)] leading-relaxed">
+                                    {sh.visual_description}
+                                  </p>
+                                )}
+                              </div>
+
+                              {sh.compiled_prompt && (
+                                <div className="pt-2.5 border-t border-[var(--s-border)]">
+                                  <div className="flex items-center justify-between mb-1">
+                                    <span
+                                      className="text-[10px] font-semibold uppercase tracking-wider"
+                                      style={{ color: "var(--s-accent)" }}
+                                    >
+                                      Compiled AI Prompt
+                                    </span>
+                                    <button
+                                      onClick={() =>
+                                        handleCopyPrompt(
+                                          sh.compiled_prompt || ""
+                                        )
+                                      }
+                                      className="inline-flex items-center gap-1 text-[10px] text-[var(--s-muted)] hover:text-[var(--s-text)] transition-colors"
+                                    >
+                                      <Copy className="w-3 h-3" />
+                                      Copy
+                                    </button>
+                                  </div>
+                                  <p className="text-[11px] text-[var(--s-muted)] leading-relaxed line-clamp-4 font-mono bg-[var(--s-surface)] p-2.5 rounded-lg border border-[var(--s-border)]">
+                                    {sh.compiled_prompt}
+                                  </p>
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -866,6 +1288,25 @@ export default function ProductionDetailPage() {
             <form onSubmit={handleSaveSceneDirection} className="space-y-4">
               <div>
                 <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
+                  Linked Set / Environment
+                </label>
+                <select
+                  value={sceneEnvironmentId}
+                  onChange={(e) => setSceneEnvironmentId(e.target.value)}
+                  className="w-full bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3 py-2 text-xs text-[var(--s-text)] focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
+                >
+                  <option value="">No environment linked</option>
+                  {environments.map((env) => (
+                    <option key={env.id} value={env.id}>
+                      {env.name}
+                      {env.time_period ? ` (${env.time_period})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
                   Emotional Tone
                 </label>
                 <input
@@ -938,6 +1379,144 @@ export default function ProductionDetailPage() {
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   )}
                   Save Direction
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Create / Edit Shot Modal */}
+      {shotModalSceneId && (
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-[var(--s-surface)] border border-[var(--s-border)] rounded-2xl p-6 w-full max-w-lg shadow-2xl">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-[var(--s-border)]">
+              <h3 className="text-sm font-semibold text-[var(--s-text)]">
+                {editingShot
+                  ? `Edit Shot ${editingShot.shot_number}`
+                  : "Add Storyboard Shot"}
+              </h3>
+              <button
+                onClick={() => setShotModalSceneId(null)}
+                className="text-[var(--s-muted)] hover:text-[var(--s-text)] p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveShot} className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
+                    Shot Framing
+                  </label>
+                  <select
+                    value={shotType}
+                    onChange={(e) => setShotType(e.target.value)}
+                    className="w-full bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3 py-2 text-xs text-[var(--s-text)] focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
+                  >
+                    <option value="Wide Establishing">Wide Establishing</option>
+                    <option value="Full Shot">Full Shot</option>
+                    <option value="Medium Shot">Medium Shot</option>
+                    <option value="Close-Up">Close-Up</option>
+                    <option value="Extreme Close-Up">Extreme Close-Up</option>
+                    <option value="Over-the-Shoulder">Over-the-Shoulder</option>
+                    <option value="Aerial / Drone">Aerial / Drone</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
+                    Duration (seconds)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0.5"
+                    max="120"
+                    value={shotDuration}
+                    onChange={(e) => setShotDuration(e.target.value)}
+                    className="w-full bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3 py-2 text-xs text-[var(--s-text)] focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
+                    Camera Angle
+                  </label>
+                  <input
+                    type="text"
+                    value={shotAngle}
+                    onChange={(e) => setShotAngle(e.target.value)}
+                    placeholder="e.g. Low Angle, Eye Level"
+                    className="w-full bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3.5 py-2 text-xs text-[var(--s-text)] focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
+                    Camera Movement
+                  </label>
+                  <input
+                    type="text"
+                    value={shotMovement}
+                    onChange={(e) => setShotMovement(e.target.value)}
+                    placeholder="e.g. Slow Push-In, Static"
+                    className="w-full bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3.5 py-2 text-xs text-[var(--s-text)] focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
+                  Visual Action Description
+                </label>
+                <textarea
+                  rows={2}
+                  value={shotVisual}
+                  onChange={(e) => setShotVisual(e.target.value)}
+                  placeholder="Describe what happens in this shot..."
+                  className="w-full bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3.5 py-2 text-xs text-[var(--s-text)] resize-none focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
+                  Compiled AI Prompt (leave blank on new shot to auto-compile)
+                </label>
+                <textarea
+                  rows={3}
+                  value={shotPrompt}
+                  onChange={(e) => setShotPrompt(e.target.value)}
+                  placeholder="Auto-compiled from Scene, Environment & Character Bible..."
+                  className="w-full bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3.5 py-2 text-xs font-mono text-[var(--s-text)] resize-none focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShotModalSceneId(null)}
+                  className="px-3.5 py-2 rounded-xl text-xs font-medium text-[var(--s-muted)] hover:text-[var(--s-text)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingShot}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold disabled:opacity-50"
+                  style={{
+                    background:
+                      "linear-gradient(135deg, var(--s-accent), var(--s-accent-2))",
+                    color: "var(--s-accent-fg)",
+                  }}
+                >
+                  {savingShot && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  )}
+                  {editingShot ? "Save Shot" : "Create Shot"}
                 </button>
               </div>
             </form>

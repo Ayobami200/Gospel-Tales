@@ -91,6 +91,8 @@ class ScriptService:
             scene.title = payload.title
         if payload.scene_number is not None:
             scene.scene_number = payload.scene_number
+        if "environment_id" in payload.model_fields_set:
+            scene.environment_id = payload.environment_id
         if payload.description is not None:
             scene.description = payload.description
         if payload.action is not None:

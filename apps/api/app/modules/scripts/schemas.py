@@ -53,6 +53,7 @@ class SceneCreate(SceneBase):
 class SceneUpdate(BaseModel):
     title: str | None = Field(default=None, max_length=200)
     scene_number: int | None = Field(default=None, ge=1)
+    environment_id: uuid.UUID | None = None
     description: str | None = None
     action: str | None = None
     emotional_tone: str | None = None

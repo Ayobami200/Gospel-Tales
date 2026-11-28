@@ -15,6 +15,7 @@ import {
   GospelTalesLogoMark,
   SlateReelIcon,
   CharacterCastIcon,
+  EnvironmentSetIcon,
 } from "@/components/ui/StudioIcons";
 import { createClient } from "@/lib/supabase/client";
 import type { User } from "@/types/auth";
@@ -47,6 +48,12 @@ export function StudioSidebar({ user }: StudioSidebarProps) {
       href: "/characters",
       icon: CharacterCastIcon,
       active: pathname === "/characters",
+    },
+    {
+      label: "Locations Bible",
+      href: "/environments",
+      icon: EnvironmentSetIcon,
+      active: pathname === "/environments",
     },
   ];
 

@@ -242,3 +242,103 @@ export const characterApi = {
       }
     ),
 };
+
+export const environmentApi = {
+  listEnvironments: (token?: string) =>
+    apiClient<import("@/types/environment").Environment[]>("/environments", {
+      method: "GET",
+      token,
+    }),
+
+  getEnvironment: (id: string, token?: string) =>
+    apiClient<import("@/types/environment").Environment>(
+      `/environments/${id}`,
+      {
+        method: "GET",
+        token,
+      }
+    ),
+
+  createEnvironment: (
+    payload: import("@/types/environment").EnvironmentCreatePayload,
+    token?: string
+  ) =>
+    apiClient<import("@/types/environment").Environment>("/environments", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      token,
+    }),
+
+  updateEnvironment: (
+    id: string,
+    payload: Partial<import("@/types/environment").EnvironmentCreatePayload> & {
+      is_archived?: boolean;
+    },
+    token?: string
+  ) =>
+    apiClient<import("@/types/environment").Environment>(
+      `/environments/${id}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+        token,
+      }
+    ),
+
+  deleteEnvironment: (id: string, token?: string) =>
+    apiClient<void>(`/environments/${id}`, {
+      method: "DELETE",
+      token,
+    }),
+};
+
+export const storyboardApi = {
+  listEpisodeShots: (episodeId: string, token?: string) =>
+    apiClient<import("@/types/script").Shot[]>(
+      `/storyboards/episodes/${episodeId}/shots`,
+      {
+        method: "GET",
+        token,
+      }
+    ),
+
+  autoGenerateSceneShots: (sceneId: string, token?: string) =>
+    apiClient<import("@/types/script").Shot[]>(
+      `/storyboards/scenes/${sceneId}/auto-generate`,
+      {
+        method: "POST",
+        token,
+      }
+    ),
+
+  createShot: (
+    sceneId: string,
+    payload: import("@/types/script").ShotCreatePayload,
+    token?: string
+  ) =>
+    apiClient<import("@/types/script").Shot>(
+      `/storyboards/scenes/${sceneId}/shots`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+        token,
+      }
+    ),
+
+  updateShot: (
+    shotId: string,
+    payload: Partial<import("@/types/script").ShotCreatePayload>,
+    token?: string
+  ) =>
+    apiClient<import("@/types/script").Shot>(`/storyboards/shots/${shotId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+      token,
+    }),
+
+  deleteShot: (shotId: string, token?: string) =>
+    apiClient<void>(`/storyboards/shots/${shotId}`, {
+      method: "DELETE",
+      token,
+    }),
+};
