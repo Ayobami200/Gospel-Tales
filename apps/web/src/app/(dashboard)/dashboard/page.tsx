@@ -253,8 +253,11 @@ export default function DashboardOverviewPage() {
                 <Sparkles className="w-3 h-3 text-amber-400" />
                 <span>GospelTales Production Workspace</span>
               </div>
-              <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-white">
-                Welcome back, {user?.full_name?.split(" ")[0] || "Director"}
+              <h2 className="text-2xl md:text-4xl font-bold tracking-tight text-white">
+                Welcome back,{" "}
+                <span className="font-editorial italic font-normal text-amber-400">
+                  {user?.full_name?.split(" ")[0] || "Director"}
+                </span>
               </h2>
               <p className="text-xs md:text-sm text-zinc-300 leading-relaxed">
                 Orchestrate your biblical films and animated series — from Fountain screenplay breakdowns to cast visual bibles.

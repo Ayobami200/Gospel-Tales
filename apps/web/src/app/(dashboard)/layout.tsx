@@ -6,6 +6,13 @@ import { StudioSidebar } from "@/components/layout/StudioSidebar";
 import { StudioProvider } from "@/components/layout/StudioContext";
 import { createClient } from "@/lib/supabase/client";
 import { authApi } from "@/lib/api";
+import {
+  clearBrowserSessionExpiry,
+  clearTabSessionActive,
+  isBrowserSessionValid,
+  isTabSessionActive,
+  markTabSessionActive,
+} from "@/lib/session";
 import type { User } from "@/types/auth";
 
 export default function DashboardLayout({
@@ -24,13 +31,23 @@ export default function DashboardLayout({
 
     async function loadSessionAndUser() {
       try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.get("session_init") === "1") {
+          markTabSessionActive();
+          url.searchParams.delete("session_init");
+          window.history.replaceState({}, "", url.toString());
+        }
+
         const supabase = createClient();
         const {
           data: { session },
         } = await supabase.auth.getSession();
 
-        if (!session) {
-          router.push("/login");
+        if (!session || !isBrowserSessionValid() || !isTabSessionActive()) {
+          clearBrowserSessionExpiry();
+          clearTabSessionActive();
+          await supabase.auth.signOut();
+          router.push("/login?message=Your studio session has ended. Please sign in again.");
           return;
         }
 
@@ -68,8 +85,19 @@ export default function DashboardLayout({
     }
 
     loadSessionAndUser();
+
+    const interval = window.setInterval(async () => {
+      if (!isBrowserSessionValid()) {
+        clearBrowserSessionExpiry();
+        const supabase = createClient();
+        await supabase.auth.signOut();
+        router.push("/login?message=Your studio session has expired. Please sign in again.");
+      }
+    }, 60_000);
+
     return () => {
       active = false;
+      window.clearInterval(interval);
     };
   }, [router]);
 

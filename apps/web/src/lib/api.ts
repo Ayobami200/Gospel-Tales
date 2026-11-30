@@ -241,6 +241,50 @@ export const characterApi = {
         token,
       }
     ),
+
+  uploadReference: async (
+    characterId: string,
+    file: File,
+    referenceType: import("@/types/character").CharacterReferenceType = "face",
+    notes?: string
+  ): Promise<import("@/types/character").Character> => {
+    const supabase = createClient();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("reference_type", referenceType);
+    if (notes) formData.append("notes", notes);
+
+    const res = await fetch(
+      `${API_BASE_URL}/characters/${characterId}/references`,
+      {
+        method: "POST",
+        headers: {
+          ...(session?.access_token
+            ? { Authorization: `Bearer ${session.access_token}` }
+            : {}),
+        },
+        body: formData,
+      }
+    );
+    if (!res.ok) {
+      let msg = "Failed to upload reference image";
+      try {
+        const err = await res.json();
+        msg = err.detail || msg;
+      } catch {}
+      throw new Error(msg);
+    }
+    return res.json();
+  },
+
+  deleteReference: (referenceId: string, token?: string) =>
+    apiClient<void>(`/characters/references/${referenceId}`, {
+      method: "DELETE",
+      token,
+    }),
 };
 
 export const environmentApi = {
@@ -353,6 +397,15 @@ export const mediaApi = {
   generateDialogueVoiceover: (dialogueId: string, token?: string) =>
     apiClient<import("@/types/script").DialogueEntry>(
       `/media/dialogue/${dialogueId}/voiceover`,
+      {
+        method: "POST",
+        token,
+      }
+    ),
+
+  compileSceneVideo: (sceneId: string, token?: string) =>
+    apiClient<import("@/types/script").Scene>(
+      `/media/scenes/${sceneId}/compile-video`,
       {
         method: "POST",
         token,

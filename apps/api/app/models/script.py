@@ -132,6 +132,7 @@ class Scene(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     lighting_instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
     audio_instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
     generation_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    rendered_video_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     status: Mapped[SceneStatus] = mapped_column(
         str_enum(SceneStatus),
         default=SceneStatus.DRAFT,

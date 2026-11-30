@@ -11,14 +11,9 @@ import {
   Users,
   Compass,
   Plus,
-  Camera,
-  Sun,
-  Volume2,
-  SlidersHorizontal,
   X,
   Loader2,
   MapPin,
-  Wand2,
   Copy,
   Pencil,
   Trash2,
@@ -26,11 +21,22 @@ import {
   LayoutGrid,
   Mic,
   Image as ImageIcon,
+  Film,
+  Download,
 } from "lucide-react";
 import { useStudio } from "@/components/layout/StudioContext";
 import { ThemeSwitcher } from "@/components/layout/ThemeSwitcher";
 import { useToast } from "@/components/ui/toast";
-import { SlateReelIcon, ScriptQuillIcon } from "@/components/ui/StudioIcons";
+import {
+  SlateReelIcon,
+  ScriptQuillIcon,
+  StudioCameraIcon,
+  StudioSunIcon,
+  StudioMicIcon,
+  StudioWandIcon,
+  StudioSlidersIcon,
+  StudioSparkleIcon,
+} from "@/components/ui/StudioIcons";
 import {
   characterApi,
   environmentApi,
@@ -88,6 +94,7 @@ export default function ProductionDetailPage() {
   const [voicingDialogueId, setVoicingDialogueId] = useState<string | null>(
     null
   );
+  const [compilingSceneId, setCompilingSceneId] = useState<string | null>(null);
   const [preview, setPreview] = useState<ScriptParseResponse | null>(null);
   const [activeTab, setActiveTab] = useState<
     "editor" | "scenes" | "storyboard"
@@ -543,6 +550,29 @@ export default function ProductionDetailPage() {
     }
   };
 
+  const handleCompileSceneVideo = async (scene: Scene) => {
+    setCompilingSceneId(scene.id);
+    try {
+      const updatedScene = await mediaApi.compileSceneVideo(scene.id);
+      setScenes((prev) =>
+        prev.map((sc) => (sc.id === updatedScene.id ? updatedScene : sc))
+      );
+      toast({
+        title: "Scene MP4 compiled",
+        description: `Video rendered for Scene ${updatedScene.scene_number}. Ready to play or download.`,
+        variant: "success",
+      });
+    } catch (err) {
+      toast({
+        title: "Video compilation failed",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
+    } finally {
+      setCompilingSceneId(null);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex-1 flex items-center justify-center text-[var(--s-muted)]">
@@ -562,27 +592,39 @@ export default function ProductionDetailPage() {
   return (
     <>
       {/* Top Breadcrumb Bar */}
-      <header className="relative z-30 h-16 bg-[var(--s-surface)] border-b border-[var(--s-border)] px-6 flex items-center justify-between flex-shrink-0 transition-colors duration-300">
+      <header className="relative z-30 h-16 bg-[var(--s-surface)]/90 backdrop-blur-md border-b border-[var(--s-border)] px-6 flex items-center justify-between flex-shrink-0 transition-colors duration-300">
         <div className="flex items-center gap-3 min-w-0">
           <Link
             href="/dashboard"
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--s-surface-2)] border border-[var(--s-border)] text-xs font-medium text-[var(--s-muted)] hover:text-[var(--s-text)] transition-colors flex-shrink-0"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--s-surface-2)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] text-xs font-medium text-[var(--s-muted)] hover:text-[var(--s-text)] transition-all flex-shrink-0"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Slate
           </Link>
-          <span className="text-[var(--s-muted)]">/</span>
-          <div className="flex items-center gap-2 font-semibold text-sm tracking-tight text-[var(--s-text)] truncate">
-            <SlateReelIcon className="w-4 h-4 text-[var(--s-accent)] flex-shrink-0" />
+          <span className="text-[var(--s-border)]">/</span>
+          <div className="flex items-center gap-2.5 font-semibold text-sm tracking-tight text-[var(--s-text)] truncate">
+            <div
+              className="w-7 h-7 rounded-lg border flex items-center justify-center flex-shrink-0"
+              style={{
+                backgroundColor: "var(--s-accent-soft)",
+                borderColor: "var(--s-accent-border)",
+              }}
+            >
+              <SlateReelIcon className="w-3.5 h-3.5 text-[var(--s-accent)]" />
+            </div>
             <span className="truncate">{production?.title}</span>
           </div>
         </div>
 
         <div className="flex items-center gap-2.5 flex-shrink-0">
-          <span className="hidden sm:inline text-[10px] uppercase font-semibold tracking-wider px-2.5 py-0.5 rounded-md bg-[var(--s-surface-2)] border border-[var(--s-border)] text-[var(--s-text)]">
+          <span className="hidden sm:inline text-[10px] uppercase font-semibold tracking-wider px-2.5 py-1 rounded-md bg-[var(--s-surface-2)] border border-[var(--s-border)] text-[var(--s-text)]">
             {production?.production_type}
           </span>
-          <span className="hidden sm:inline text-[11px] font-medium text-[var(--s-muted)] capitalize bg-[var(--s-surface-2)] px-2.5 py-0.5 rounded-full border border-[var(--s-border)]">
+          <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--s-text)] capitalize bg-[var(--s-surface-2)] px-2.5 py-1 rounded-full border border-[var(--s-border)]">
+            <span
+              className="w-1.5 h-1.5 rounded-full"
+              style={{ backgroundColor: "var(--s-accent)" }}
+            />
             {production?.status.replace("_", " ")}
           </span>
           <ThemeSwitcher compact />
@@ -592,8 +634,8 @@ export default function ProductionDetailPage() {
       {/* Main Split Workspace */}
       <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
         {/* Episodes Rail */}
-        <aside className="w-full md:w-64 bg-[var(--s-surface)] border-b md:border-b-0 md:border-r border-[var(--s-border)] p-4 flex flex-col justify-between flex-shrink-0 transition-colors duration-300">
-          <div>
+        <aside className="w-full md:w-64 bg-[var(--s-surface)] border-b md:border-b-0 md:border-r border-[var(--s-border)] p-4 flex flex-col justify-between gap-4 flex-shrink-0 transition-colors duration-300">
+          <div className="min-h-0 flex flex-col">
             <div className="flex items-center justify-between px-1 mb-3">
               <span className="text-[10px] font-semibold uppercase tracking-widest text-[var(--s-muted)]">
                 Episodes ({episodes.length})
@@ -601,7 +643,7 @@ export default function ProductionDetailPage() {
               {canManage && (
                 <button
                   onClick={() => setIsEpModalOpen(true)}
-                  className="p-1 rounded-md text-[var(--s-muted)] hover:text-[var(--s-text)] hover:bg-[var(--s-surface-2)] transition-colors"
+                  className="p-1.5 rounded-lg text-[var(--s-muted)] hover:text-[var(--s-text)] hover:bg-[var(--s-surface-2)] border border-transparent hover:border-[var(--s-border)] transition-all"
                   title="Add Episode"
                   aria-label="Add Episode"
                 >
@@ -610,102 +652,126 @@ export default function ProductionDetailPage() {
               )}
             </div>
 
-            <div className="flex md:flex-col gap-1.5 overflow-x-auto md:overflow-x-visible pb-1 md:pb-0">
-              {episodes.map((ep) => (
-                <button
-                  key={ep.id}
-                  onClick={() => handleSelectEpisode(ep)}
-                  className={`min-w-[180px] md:min-w-0 w-full text-left p-3 rounded-xl text-xs transition-all flex flex-col gap-1 border ${
-                    selectedEpisode?.id === ep.id
-                      ? "bg-[var(--s-accent-soft)] text-[var(--s-text)] border-[var(--s-accent-border)]"
-                      : "text-[var(--s-muted)] hover:bg-[var(--s-surface-2)] hover:text-[var(--s-text)] border-transparent"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span
-                      className="text-[10px] font-semibold uppercase"
-                      style={{ color: "var(--s-accent)" }}
-                    >
-                      Ep {ep.episode_number}
-                    </span>
-                    <span className="text-[9px] uppercase font-medium text-[var(--s-muted)]">
-                      {ep.status}
-                    </span>
-                  </div>
-                  <div className="font-medium text-xs text-[var(--s-text)] truncate">
-                    {ep.title}
-                  </div>
-                </button>
-              ))}
+            <div className="flex md:flex-col gap-1.5 overflow-x-auto md:overflow-x-visible md:overflow-y-auto pb-1 md:pb-0">
+              {episodes.map((ep) => {
+                const isSelected = selectedEpisode?.id === ep.id;
+                return (
+                  <button
+                    key={ep.id}
+                    onClick={() => handleSelectEpisode(ep)}
+                    className={`relative min-w-[185px] md:min-w-0 w-full text-left p-3 rounded-xl text-xs transition-all flex flex-col gap-1.5 border ${
+                      isSelected
+                        ? "bg-[var(--s-accent-soft)] text-[var(--s-text)] border-[var(--s-accent-border)] shadow-sm"
+                        : "text-[var(--s-muted)] hover:bg-[var(--s-surface-2)] hover:text-[var(--s-text)] border-transparent hover:border-[var(--s-border)]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--s-surface)]/80 border border-[var(--s-border)]"
+                        style={{ color: "var(--s-accent)" }}
+                      >
+                        EP {String(ep.episode_number).padStart(2, "0")}
+                      </span>
+                      <span className="text-[9px] uppercase font-medium tracking-wider text-[var(--s-muted)]">
+                        {ep.status}
+                      </span>
+                    </div>
+                    <div className="font-semibold text-xs text-[var(--s-text)] truncate">
+                      {ep.title}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="hidden md:block p-3.5 bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl text-[11px] text-[var(--s-muted)] leading-relaxed">
-            <div className="font-semibold text-[var(--s-text)] flex items-center gap-1.5 mb-1">
+          <div className="hidden md:block p-3.5 bg-[var(--s-surface-2)]/80 border border-[var(--s-border)] rounded-xl text-[11px] text-[var(--s-muted)] leading-relaxed">
+            <div className="font-semibold text-[var(--s-text)] flex items-center gap-1.5 mb-1.5">
               <Sparkles
                 className="w-3.5 h-3.5"
                 style={{ color: "var(--s-accent)" }}
               />
-              Fountain Parser
+              Fountain Syntax
             </div>
-            Use <code style={{ color: "var(--s-accent)" }}>INT.</code> /{" "}
-            <code style={{ color: "var(--s-accent)" }}>EXT.</code> headings
-            and uppercase character cues for automatic scene breakdown.
+            Use{" "}
+            <code
+              className="px-1 py-0.5 rounded bg-[var(--s-surface)] border border-[var(--s-border)] text-[10px]"
+              style={{ color: "var(--s-accent)" }}
+            >
+              INT.
+            </code>{" "}
+            /{" "}
+            <code
+              className="px-1 py-0.5 rounded bg-[var(--s-surface)] border border-[var(--s-border)] text-[10px]"
+              style={{ color: "var(--s-accent)" }}
+            >
+              EXT.
+            </code>{" "}
+            headings and uppercase character cues for automatic scene breakdown.
           </div>
         </aside>
 
         {/* Workspace Content */}
         <div className="flex-1 flex flex-col overflow-hidden bg-[var(--s-bg)] transition-colors duration-300">
           {/* Sub-header Tabs & Primary Actions */}
-          <div className="h-13 px-6 border-b border-[var(--s-border)] flex items-center justify-between bg-[var(--s-surface)]/50 flex-shrink-0 gap-4">
-            <div className="flex items-center gap-6 h-full">
+          <div className="min-h-14 px-6 py-2 border-b border-[var(--s-border)] flex flex-wrap items-center justify-between bg-[var(--s-surface)]/60 backdrop-blur-sm flex-shrink-0 gap-3">
+            <div className="flex items-center gap-1.5 bg-[var(--s-surface-2)] p-1 rounded-xl border border-[var(--s-border)]">
               <button
                 onClick={() => setActiveTab("editor")}
-                className={`h-full text-xs font-semibold flex items-center gap-2 border-b-2 transition-colors ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all ${
                   activeTab === "editor"
-                    ? "text-[var(--s-text)]"
-                    : "border-transparent text-[var(--s-muted)] hover:text-[var(--s-text)]"
+                    ? "bg-[var(--s-surface)] text-[var(--s-text)] shadow-sm border border-[var(--s-border)]"
+                    : "text-[var(--s-muted)] hover:text-[var(--s-text)] border border-transparent"
                 }`}
-                style={
-                  activeTab === "editor"
-                    ? { borderColor: "var(--s-accent)" }
-                    : undefined
-                }
               >
-                <ScriptQuillIcon className="w-3.5 h-3.5" />
-                Screenplay Editor
+                <ScriptQuillIcon
+                  className={`w-3.5 h-3.5 ${
+                    activeTab === "editor" ? "text-[var(--s-accent)]" : ""
+                  }`}
+                />
+                Screenplay
               </button>
               <button
                 onClick={() => setActiveTab("scenes")}
-                className={`h-full text-xs font-semibold flex items-center gap-2 border-b-2 transition-colors ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all ${
                   activeTab === "scenes"
-                    ? "text-[var(--s-text)]"
-                    : "border-transparent text-[var(--s-muted)] hover:text-[var(--s-text)]"
+                    ? "bg-[var(--s-surface)] text-[var(--s-text)] shadow-sm border border-[var(--s-border)]"
+                    : "text-[var(--s-muted)] hover:text-[var(--s-text)] border border-transparent"
                 }`}
-                style={
-                  activeTab === "scenes"
-                    ? { borderColor: "var(--s-accent)" }
-                    : undefined
-                }
               >
-                <Layers className="w-3.5 h-3.5" />
-                Scene Breakdown ({scenes.length})
+                <Layers
+                  className="w-3.5 h-3.5"
+                  style={
+                    activeTab === "scenes"
+                      ? { color: "var(--s-accent)" }
+                      : undefined
+                  }
+                />
+                Scenes
+                <span className="text-[10px] px-1.5 py-0.2 rounded-md bg-[var(--s-surface-2)] border border-[var(--s-border)] text-[var(--s-muted)]">
+                  {scenes.length}
+                </span>
               </button>
               <button
                 onClick={() => setActiveTab("storyboard")}
-                className={`h-full text-xs font-semibold flex items-center gap-2 border-b-2 transition-colors ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all ${
                   activeTab === "storyboard"
-                    ? "text-[var(--s-text)]"
-                    : "border-transparent text-[var(--s-muted)] hover:text-[var(--s-text)]"
+                    ? "bg-[var(--s-surface)] text-[var(--s-text)] shadow-sm border border-[var(--s-border)]"
+                    : "text-[var(--s-muted)] hover:text-[var(--s-text)] border border-transparent"
                 }`}
-                style={
-                  activeTab === "storyboard"
-                    ? { borderColor: "var(--s-accent)" }
-                    : undefined
-                }
               >
-                <LayoutGrid className="w-3.5 h-3.5" />
-                Storyboard &amp; Shots ({shots.length})
+                <LayoutGrid
+                  className="w-3.5 h-3.5"
+                  style={
+                    activeTab === "storyboard"
+                      ? { color: "var(--s-accent)" }
+                      : undefined
+                  }
+                />
+                Storyboard &amp; Shots
+                <span className="text-[10px] px-1.5 py-0.2 rounded-md bg-[var(--s-surface-2)] border border-[var(--s-border)] text-[var(--s-muted)]">
+                  {shots.length}
+                </span>
               </button>
             </div>
 
@@ -714,14 +780,14 @@ export default function ProductionDetailPage() {
                 <button
                   onClick={handleParsePreview}
                   disabled={parsing}
-                  className="px-3 py-1.5 rounded-lg border border-[var(--s-border)] bg-[var(--s-surface-2)] hover:border-[var(--s-accent-border)] text-xs font-medium text-[var(--s-text)] transition-colors disabled:opacity-50"
+                  className="px-3.5 py-1.5 rounded-lg border border-[var(--s-border)] bg-[var(--s-surface-2)] hover:border-[var(--s-accent-border)] text-xs font-medium text-[var(--s-text)] transition-colors disabled:opacity-50"
                 >
                   {parsing ? "Parsing..." : "Analyze & Preview"}
                 </button>
                 <button
                   onClick={handleApplyBreakdown}
                   disabled={parsing || !selectedEpisode}
-                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all shadow-md disabled:opacity-50"
+                  className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold transition-all shadow-md disabled:opacity-50"
                   style={{
                     background:
                       "linear-gradient(135deg, var(--s-accent), var(--s-accent-2))",
@@ -742,49 +808,64 @@ export default function ProductionDetailPage() {
           {/* Tab 1: Screenplay Editor & Live Preview */}
           {activeTab === "editor" && (
             <div className="flex-1 p-6 grid grid-cols-1 lg:grid-cols-2 gap-6 overflow-y-auto">
-              <div className="flex flex-col min-h-[460px]">
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--s-muted)]">
-                    Screenplay Draft (Fountain)
-                  </label>
-                  <span className="text-[11px] text-[var(--s-muted)]">
-                    {selectedEpisode?.title}
-                  </span>
+              <div className="flex flex-col min-h-[500px] bg-[var(--s-surface)] border border-[var(--s-border)] rounded-2xl overflow-hidden shadow-sm">
+                <div className="px-4 py-3 border-b border-[var(--s-border)] bg-[var(--s-surface-2)]/60 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ScriptQuillIcon className="w-3.5 h-3.5 text-[var(--s-accent)]" />
+                    <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--s-text)]">
+                      Screenplay Draft
+                    </label>
+                    <span className="text-[10px] px-2 py-0.5 rounded-md bg-[var(--s-surface)] border border-[var(--s-border)] text-[var(--s-muted)]">
+                      Fountain
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 text-[11px] text-[var(--s-muted)]">
+                    <span className="hidden sm:inline truncate max-w-[160px]">
+                      {selectedEpisode?.title}
+                    </span>
+                    <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--s-surface)] border border-[var(--s-border)]">
+                      {scriptText.trim() ? scriptText.trim().split(/\s+/).length : 0}w
+                    </span>
+                  </div>
                 </div>
                 <textarea
                   value={scriptText}
                   onChange={(e) => setScriptText(e.target.value)}
                   placeholder="EXT. SCENE HEADING - DAY&#10;&#10;Action description...&#10;&#10;CHARACTER&#10;Spoken dialogue..."
-                  className="flex-1 w-full bg-[var(--s-surface)] border border-[var(--s-border)] rounded-2xl p-5 font-mono text-xs leading-relaxed text-[var(--s-text)] focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)] resize-none"
+                  className="flex-1 w-full bg-transparent p-5 font-mono text-xs leading-relaxed text-[var(--s-text)] placeholder-[var(--s-muted)]/60 focus:outline-none resize-none"
                 />
               </div>
 
-              <div className="flex flex-col min-h-[460px]">
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--s-muted)]">
+              <div className="flex flex-col min-h-[500px] bg-[var(--s-surface)] border border-[var(--s-border)] rounded-2xl overflow-hidden shadow-sm">
+                <div className="px-4 py-3 border-b border-[var(--s-border)] bg-[var(--s-surface-2)]/60 flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--s-text)]">
                     Breakdown Preview
                   </label>
                   {preview && (
                     <span
-                      className="text-[11px] font-medium"
-                      style={{ color: "var(--s-accent)" }}
+                      className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border"
+                      style={{
+                        backgroundColor: "var(--s-accent-soft)",
+                        borderColor: "var(--s-accent-border)",
+                        color: "var(--s-accent)",
+                      }}
                     >
                       {preview.total_scenes} Scenes Detected
                     </span>
                   )}
                 </div>
 
-                <div className="flex-1 bg-[var(--s-surface)] border border-[var(--s-border)] rounded-2xl p-5 overflow-y-auto">
+                <div className="flex-1 p-5 overflow-y-auto">
                   {preview ? (
                     <div className="space-y-4">
-                      <div className="p-3 bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-2 overflow-hidden">
+                      <div className="p-3.5 bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 overflow-hidden">
                           <Users
                             className="w-4 h-4 flex-shrink-0"
                             style={{ color: "var(--s-accent)" }}
                           />
                           <div className="text-xs text-[var(--s-muted)] truncate">
-                            <span className="font-semibold text-[var(--s-text)] mr-1">
+                            <span className="font-semibold text-[var(--s-text)] mr-1.5">
                               Cast:
                             </span>
                             {preview.detected_characters.join(", ") || "None"}
@@ -795,7 +876,7 @@ export default function ProductionDetailPage() {
                           <button
                             onClick={handleImportCast}
                             disabled={importingCast}
-                            className="px-3 py-1 rounded-lg text-[11px] font-semibold transition-colors flex-shrink-0 disabled:opacity-50"
+                            className="px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors flex-shrink-0 disabled:opacity-50 shadow-sm"
                             style={{
                               background:
                                 "linear-gradient(135deg, var(--s-accent), var(--s-accent-2))",
@@ -810,14 +891,26 @@ export default function ProductionDetailPage() {
                       {preview.scenes.map((sc) => (
                         <div
                           key={sc.scene_number}
-                          className="bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl p-4 space-y-2 animate-in fade-in slide-in-from-bottom-1"
+                          className="bg-[var(--s-surface-2)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] rounded-xl p-4 space-y-2.5 transition-colors animate-in fade-in slide-in-from-bottom-1"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-xs text-[var(--s-text)]">
-                              Scene {sc.scene_number}: {sc.heading}
-                            </span>
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className="w-6 h-6 rounded-md border flex items-center justify-center text-[11px] font-bold flex-shrink-0"
+                                style={{
+                                  backgroundColor: "var(--s-accent-soft)",
+                                  borderColor: "var(--s-accent-border)",
+                                  color: "var(--s-accent)",
+                                }}
+                              >
+                                {sc.scene_number}
+                              </span>
+                              <span className="font-semibold text-xs text-[var(--s-text)] truncate">
+                                {sc.heading}
+                              </span>
+                            </div>
                             <span
-                              className="text-[10px] font-medium px-2 py-0.5 rounded-full border"
+                              className="text-[10px] font-medium px-2.5 py-0.5 rounded-full border flex-shrink-0"
                               style={{
                                 backgroundColor: "var(--s-accent-soft)",
                                 borderColor: "var(--s-accent-border)",
@@ -832,8 +925,10 @@ export default function ProductionDetailPage() {
                               {sc.action}
                             </p>
                           )}
-                          <div className="text-[11px] text-[var(--s-muted)]">
-                            {sc.dialogues.length} dialogue beats
+                          <div className="flex items-center gap-2 text-[11px] text-[var(--s-muted)]">
+                            <span className="px-2 py-0.5 rounded-md bg-[var(--s-surface)] border border-[var(--s-border)]">
+                              {sc.dialogues.length} dialogue beats
+                            </span>
                           </div>
                         </div>
                       ))}
@@ -841,7 +936,7 @@ export default function ProductionDetailPage() {
                   ) : (
                     <div className="h-full flex flex-col items-center justify-center text-center p-8 text-[var(--s-muted)]">
                       <div
-                        className="w-11 h-11 rounded-xl border flex items-center justify-center mb-3"
+                        className="w-12 h-12 rounded-2xl border flex items-center justify-center mb-3"
                         style={{
                           backgroundColor: "var(--s-accent-soft)",
                           borderColor: "var(--s-accent-border)",
@@ -904,12 +999,12 @@ export default function ProductionDetailPage() {
                   <div
                     key={sc.id}
                     style={{ animationDelay: `${idx * 45}ms` }}
-                    className="rounded-2xl bg-[var(--s-surface)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] transition-all duration-200 p-5 space-y-4 animate-in fade-in slide-in-from-bottom-2"
+                    className="rounded-2xl bg-[var(--s-surface)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] transition-all duration-200 p-5 space-y-4 shadow-sm animate-in fade-in slide-in-from-bottom-2"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--s-border)] pb-3.5">
                       <div className="flex items-center gap-3">
                         <span
-                          className="w-7 h-7 rounded-lg border flex items-center justify-center text-xs font-bold"
+                          className="w-8 h-8 rounded-xl border flex items-center justify-center text-xs font-bold shadow-sm"
                           style={{
                             backgroundColor: "var(--s-accent-soft)",
                             borderColor: "var(--s-accent-border)",
@@ -918,9 +1013,14 @@ export default function ProductionDetailPage() {
                         >
                           {sc.scene_number}
                         </span>
-                        <h3 className="font-semibold text-sm text-[var(--s-text)]">
-                          {sc.title}
-                        </h3>
+                        <div>
+                          <h3 className="font-semibold text-sm text-[var(--s-text)]">
+                            {sc.title}
+                          </h3>
+                          <p className="text-[11px] text-[var(--s-muted)]">
+                            {sc.dialogue_entries?.length || 0} dialogue beats
+                          </p>
+                        </div>
                       </div>
 
                       <div className="flex items-center gap-2">
@@ -948,10 +1048,7 @@ export default function ProductionDetailPage() {
                           onClick={() => openSceneEditor(sc)}
                           className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--s-surface-2)] hover:border-[var(--s-accent-border)] border border-[var(--s-border)] text-[11px] font-medium text-[var(--s-text)] transition-colors"
                         >
-                          <SlidersHorizontal
-                            className="w-3 h-3"
-                            style={{ color: "var(--s-accent)" }}
-                          />
+                          <StudioSlidersIcon className="w-3.5 h-3.5 text-[var(--s-accent)]" />
                           Direction Notes
                         </button>
                       </div>
@@ -975,7 +1072,7 @@ export default function ProductionDetailPage() {
                         {sc.camera_instructions && (
                           <div className="p-3 rounded-xl bg-[var(--s-surface-2)] border border-[var(--s-border)] text-xs">
                             <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-sky-400 mb-1">
-                              <Camera className="w-3 h-3" /> Camera
+                              <StudioCameraIcon className="w-3.5 h-3.5" /> Camera
                             </div>
                             <p className="text-[var(--s-text)]">
                               {sc.camera_instructions}
@@ -985,7 +1082,7 @@ export default function ProductionDetailPage() {
                         {sc.lighting_instructions && (
                           <div className="p-3 rounded-xl bg-[var(--s-surface-2)] border border-[var(--s-border)] text-xs">
                             <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-amber-400 mb-1">
-                              <Sun className="w-3 h-3" /> Lighting
+                              <StudioSunIcon className="w-3.5 h-3.5" /> Lighting
                             </div>
                             <p className="text-[var(--s-text)]">
                               {sc.lighting_instructions}
@@ -995,7 +1092,7 @@ export default function ProductionDetailPage() {
                         {sc.audio_instructions && (
                           <div className="p-3 rounded-xl bg-[var(--s-surface-2)] border border-[var(--s-border)] text-xs">
                             <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-emerald-400 mb-1">
-                              <Volume2 className="w-3 h-3" /> Audio
+                              <StudioMicIcon className="w-3.5 h-3.5" /> Audio
                             </div>
                             <p className="text-[var(--s-text)]">
                               {sc.audio_instructions}
@@ -1149,7 +1246,26 @@ export default function ProductionDetailPage() {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            onClick={() => handleCompileSceneVideo(sc)}
+                            disabled={compilingSceneId === sc.id}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--s-surface-2)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] text-xs font-medium text-[var(--s-text)] transition-colors disabled:opacity-50"
+                          >
+                            {compilingSceneId === sc.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Film
+                                className="w-3.5 h-3.5"
+                                style={{ color: "var(--s-accent)" }}
+                              />
+                            )}
+                            {compilingSceneId === sc.id
+                              ? "Compiling MP4..."
+                              : sc.rendered_video_url
+                                ? "Re-Compile MP4"
+                                : "Compile Scene MP4"}
+                          </button>
                           <button
                             onClick={() => openCreateShotModal(sc.id)}
                             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--s-surface-2)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] text-xs font-medium text-[var(--s-text)] transition-colors"
@@ -1170,7 +1286,7 @@ export default function ProductionDetailPage() {
                             {isGenerating ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
                             ) : (
-                              <Wand2 className="w-3.5 h-3.5" />
+                              <StudioWandIcon className="w-3.5 h-3.5" />
                             )}
                             {isGenerating
                               ? "Generating..."
@@ -1180,6 +1296,40 @@ export default function ProductionDetailPage() {
                           </button>
                         </div>
                       </div>
+
+                      {sc.rendered_video_url && (
+                        <div className="rounded-xl bg-[var(--s-surface-2)] border border-[var(--s-accent-border)] p-4 space-y-3 shadow-sm">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="text-xs font-semibold flex items-center gap-2"
+                                style={{ color: "var(--s-accent)" }}
+                              >
+                                <Film className="w-4 h-4" />
+                                Compiled Scene Video
+                              </span>
+                              <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--s-surface)] border border-[var(--s-border)] text-[var(--s-muted)]">
+                                MP4 Ready
+                              </span>
+                            </div>
+                            <a
+                              href={sc.rendered_video_url}
+                              download={`scene-${sc.scene_number}.mp4`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--s-surface)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] text-[11px] font-medium text-[var(--s-text)] transition-colors"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              Download MP4
+                            </a>
+                          </div>
+                          <video
+                            controls
+                            src={sc.rendered_video_url}
+                            className="w-full max-h-[380px] rounded-xl bg-black border border-[var(--s-border)]"
+                          />
+                        </div>
+                      )}
 
                       {sceneShots.length === 0 ? (
                         <div className="rounded-xl border border-dashed border-[var(--s-border)] p-8 text-center text-xs text-[var(--s-muted)]">
@@ -1196,9 +1346,9 @@ export default function ProductionDetailPage() {
                             return (
                               <div
                                 key={sh.id}
-                                className="group rounded-xl bg-[var(--s-surface-2)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] p-4 flex flex-col justify-between gap-3 transition-all"
+                                className="group rounded-xl bg-[var(--s-surface-2)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] p-4 flex flex-col justify-between gap-3.5 shadow-sm hover:shadow-md transition-all"
                               >
-                                <div className="space-y-2.5">
+                                <div className="space-y-3">
                                   {/* 16:9 Rendered Storyboard Frame */}
                                   <div className="relative aspect-video w-full rounded-lg overflow-hidden bg-[var(--s-surface)] border border-[var(--s-border)] flex items-center justify-center">
                                     {sh.rendered_image_url ? (
@@ -1206,7 +1356,7 @@ export default function ProductionDetailPage() {
                                         <img
                                           src={sh.rendered_image_url}
                                           alt={`Shot ${sh.shot_number} frame`}
-                                          className="w-full h-full object-cover"
+                                          className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
                                         />
                                         <button
                                           onClick={() =>
@@ -1218,7 +1368,7 @@ export default function ProductionDetailPage() {
                                           {isRendering ? (
                                             <Loader2 className="w-3 h-3 animate-spin" />
                                           ) : (
-                                            <Sparkles className="w-3 h-3 text-amber-400" />
+                                            <StudioSparkleIcon className="w-3.5 h-3.5 text-amber-400" />
                                           )}
                                           {isRendering
                                             ? "Rendering..."
@@ -1254,94 +1404,96 @@ export default function ProductionDetailPage() {
                                   </div>
 
                                   <div className="flex items-center justify-between gap-2">
-                                  <div className="flex items-center gap-2">
-                                    <span
-                                      className="text-[10px] font-bold px-2 py-0.5 rounded-md border"
-                                      style={{
-                                        backgroundColor: "var(--s-accent-soft)",
-                                        borderColor: "var(--s-accent-border)",
-                                        color: "var(--s-accent)",
-                                      }}
-                                    >
-                                      Shot {sc.scene_number}
-                                      {String.fromCharCode(64 + sh.shot_number)}
-                                    </span>
-                                    <span className="text-xs font-semibold text-[var(--s-text)]">
-                                      {sh.shot_type}
-                                    </span>
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <span
+                                        className="text-[10px] font-bold px-2 py-0.5 rounded-md border flex-shrink-0"
+                                        style={{
+                                          backgroundColor: "var(--s-accent-soft)",
+                                          borderColor: "var(--s-accent-border)",
+                                          color: "var(--s-accent)",
+                                        }}
+                                      >
+                                        Shot {sc.scene_number}
+                                        {String.fromCharCode(64 + sh.shot_number)}
+                                      </span>
+                                      <span className="text-xs font-semibold text-[var(--s-text)] truncate">
+                                        {sh.shot_type}
+                                      </span>
+                                    </div>
+
+                                    <div className="flex items-center gap-1 opacity-65 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                                      <button
+                                        onClick={() => openEditShotModal(sh)}
+                                        className="p-1 rounded-md text-[var(--s-muted)] hover:text-[var(--s-text)] hover:bg-[var(--s-surface)] transition-colors"
+                                        title="Edit shot"
+                                      >
+                                        <Pencil className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        onClick={() => handleDeleteShot(sh)}
+                                        className="p-1 rounded-md text-[var(--s-muted)] hover:text-rose-400 hover:bg-[var(--s-surface)] transition-colors"
+                                        title="Delete shot"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
                                   </div>
 
-                                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                    <button
-                                      onClick={() => openEditShotModal(sh)}
-                                      className="p-1 rounded text-[var(--s-muted)] hover:text-[var(--s-text)]"
-                                      title="Edit shot"
-                                    >
-                                      <Pencil className="w-3.5 h-3.5" />
-                                    </button>
-                                    <button
-                                      onClick={() => handleDeleteShot(sh)}
-                                      className="p-1 rounded text-[var(--s-muted)] hover:text-rose-400"
-                                      title="Delete shot"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
+                                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[var(--s-muted)]">
+                                    {sh.camera_angle && (
+                                      <span className="px-2 py-0.5 rounded-md bg-[var(--s-surface)] border border-[var(--s-border)]">
+                                        {sh.camera_angle}
+                                      </span>
+                                    )}
+                                    {sh.camera_movement && (
+                                      <span className="px-2 py-0.5 rounded-md bg-[var(--s-surface)] border border-[var(--s-border)]">
+                                        {sh.camera_movement}
+                                      </span>
+                                    )}
+                                    {sh.duration_seconds && (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono bg-[var(--s-surface)] border border-[var(--s-border)]">
+                                        <Clock className="w-2.5 h-2.5" />
+                                        00:{String(sh.duration_seconds).padStart(2, "0")}s
+                                      </span>
+                                    )}
                                   </div>
-                                </div>
 
-                                <div className="flex flex-wrap items-center gap-2 text-[10px] text-[var(--s-muted)]">
-                                  {sh.camera_angle && (
-                                    <span className="px-2 py-0.5 rounded bg-[var(--s-surface)] border border-[var(--s-border)]">
-                                      {sh.camera_angle}
-                                    </span>
-                                  )}
-                                  {sh.camera_movement && (
-                                    <span className="px-2 py-0.5 rounded bg-[var(--s-surface)] border border-[var(--s-border)]">
-                                      {sh.camera_movement}
-                                    </span>
-                                  )}
-                                  {sh.duration_seconds && (
-                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--s-surface)] border border-[var(--s-border)]">
-                                      <Clock className="w-2.5 h-2.5" />
-                                      {sh.duration_seconds}s
-                                    </span>
+                                  {sh.visual_description && (
+                                    <p className="text-xs text-[var(--s-text)] leading-relaxed">
+                                      {sh.visual_description}
+                                    </p>
                                   )}
                                 </div>
 
-                                {sh.visual_description && (
-                                  <p className="text-xs text-[var(--s-text)] leading-relaxed">
-                                    {sh.visual_description}
-                                  </p>
+                                {sh.compiled_prompt && (
+                                  <div className="pt-2.5 border-t border-[var(--s-border)]">
+                                    <div className="flex items-center justify-between mb-1.5">
+                                      <span
+                                        className="text-[10px] font-semibold uppercase tracking-wider"
+                                        style={{ color: "var(--s-accent)" }}
+                                      >
+                                        Compiled AI Prompt
+                                      </span>
+                                      <button
+                                        onClick={() =>
+                                          handleCopyPrompt(
+                                            sh.compiled_prompt || ""
+                                          )
+                                        }
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--s-surface)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] text-[10px] font-medium text-[var(--s-muted)] hover:text-[var(--s-text)] transition-colors"
+                                      >
+                                        <Copy className="w-3 h-3" />
+                                        Copy
+                                      </button>
+                                    </div>
+                                    <div className="max-h-28 overflow-y-auto overscroll-contain bg-[var(--s-surface)] p-2.5 pr-2 rounded-lg border border-[var(--s-border)] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[var(--s-border)] hover:[&::-webkit-scrollbar-thumb]:bg-[var(--s-accent-border)]">
+                                      <p className="text-[11px] text-[var(--s-muted)] leading-relaxed font-mono whitespace-pre-wrap break-words">
+                                        {sh.compiled_prompt}
+                                      </p>
+                                    </div>
+                                  </div>
                                 )}
                               </div>
-
-                              {sh.compiled_prompt && (
-                                <div className="pt-2.5 border-t border-[var(--s-border)]">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <span
-                                      className="text-[10px] font-semibold uppercase tracking-wider"
-                                      style={{ color: "var(--s-accent)" }}
-                                    >
-                                      Compiled AI Prompt
-                                    </span>
-                                    <button
-                                      onClick={() =>
-                                        handleCopyPrompt(
-                                          sh.compiled_prompt || ""
-                                        )
-                                      }
-                                      className="inline-flex items-center gap-1 text-[10px] text-[var(--s-muted)] hover:text-[var(--s-text)] transition-colors"
-                                    >
-                                      <Copy className="w-3 h-3" />
-                                      Copy
-                                    </button>
-                                  </div>
-                                  <p className="text-[11px] text-[var(--s-muted)] leading-relaxed line-clamp-4 font-mono bg-[var(--s-surface)] p-2.5 rounded-lg border border-[var(--s-border)]">
-                                    {sh.compiled_prompt}
-                                  </p>
-                                </div>
-                              )}
-                            </div>
                             );
                           })}
                         </div>

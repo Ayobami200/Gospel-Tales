@@ -1,6 +1,10 @@
 import { type EmailOtpType } from "@supabase/supabase-js";
 import { type NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import {
+  SESSION_COOKIE_NAME,
+  SESSION_DURATION_MS,
+} from "@/lib/session";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -22,7 +26,17 @@ export async function GET(request: NextRequest) {
       redirectTo.pathname = next;
       redirectTo.searchParams.delete("token_hash");
       redirectTo.searchParams.delete("type");
-      return NextResponse.redirect(redirectTo);
+      redirectTo.searchParams.set("session_init", "1");
+      const resp = NextResponse.redirect(redirectTo);
+      resp.cookies.set(
+        SESSION_COOKIE_NAME,
+        String(Date.now() + SESSION_DURATION_MS),
+        {
+          path: "/",
+          sameSite: "lax",
+        }
+      );
+      return resp;
     }
   }
 

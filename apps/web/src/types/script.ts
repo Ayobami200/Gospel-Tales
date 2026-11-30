@@ -26,6 +26,7 @@ export interface Scene {
   lighting_instructions?: string | null;
   audio_instructions?: string | null;
   generation_notes?: string | null;
+  rendered_video_url?: string | null;
   status: string;
   created_at: string;
   updated_at: string;

@@ -5,7 +5,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.character import Character, VoiceProfile
+from app.models.character import Character, CharacterReference, VoiceProfile
 from app.models.production import ProductionCharacter
 
 
@@ -21,10 +21,15 @@ class CharacterRepository:
         limit: int = 50,
         include_archived: bool = False,
     ) -> Sequence[Character]:
-        """List studio characters with voice profiles eager-loaded."""
+        """List studio characters with voice profiles and references eager-loaded."""
         stmt = (
             select(Character)
-            .options(selectinload(Character.default_voice_profile))
+            .options(
+                selectinload(Character.default_voice_profile),
+                selectinload(Character.references).selectinload(
+                    CharacterReference.media_asset
+                ),
+            )
             .order_by(Character.name.asc())
             .offset(skip)
             .limit(limit)
@@ -38,7 +43,12 @@ class CharacterRepository:
         """Get character by ID."""
         stmt = (
             select(Character)
-            .options(selectinload(Character.default_voice_profile))
+            .options(
+                selectinload(Character.default_voice_profile),
+                selectinload(Character.references).selectinload(
+                    CharacterReference.media_asset
+                ),
+            )
             .where(Character.id == character_id)
         )
         result = await self.session.execute(stmt)
@@ -48,7 +58,12 @@ class CharacterRepository:
         """Get character by exact name."""
         stmt = (
             select(Character)
-            .options(selectinload(Character.default_voice_profile))
+            .options(
+                selectinload(Character.default_voice_profile),
+                selectinload(Character.references).selectinload(
+                    CharacterReference.media_asset
+                ),
+            )
             .where(Character.name.ilike(name))
         )
         result = await self.session.execute(stmt)
@@ -108,7 +123,12 @@ class CharacterRepository:
         stmt = (
             select(Character)
             .join(ProductionCharacter, ProductionCharacter.character_id == Character.id)
-            .options(selectinload(Character.default_voice_profile))
+            .options(
+                selectinload(Character.default_voice_profile),
+                selectinload(Character.references).selectinload(
+                    CharacterReference.media_asset
+                ),
+            )
             .where(ProductionCharacter.production_id == production_id)
             .order_by(Character.name.asc())
         )

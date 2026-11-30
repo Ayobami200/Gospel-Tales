@@ -1,3 +1,20 @@
+export type CharacterReferenceType =
+  | "face"
+  | "full_body"
+  | "turnaround"
+  | "expression";
+
+export interface CharacterReference {
+  id: string;
+  character_id: string;
+  media_asset_id: string;
+  reference_type: CharacterReferenceType;
+  is_primary: boolean;
+  notes?: string | null;
+  image_url?: string | null;
+  created_at: string;
+}
+
 export interface VoiceProfile {
   id: string;
   name: string;
@@ -17,6 +34,7 @@ export interface Character {
   physical_appearance?: string | null;
   default_voice_profile_id?: string | null;
   default_voice_profile?: VoiceProfile | null;
+  references?: CharacterReference[];
   is_archived: boolean;
   created_at: string;
   updated_at: string;

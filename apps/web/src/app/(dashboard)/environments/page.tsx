@@ -227,8 +227,11 @@ export default function EnvironmentsPage() {
                 <Sparkles className="w-3 h-3" />
                 <span>Worldbuilding &amp; Set Design</span>
               </div>
-              <h2 className="text-xl font-bold text-white tracking-tight">
-                Environments &amp; Locations Bible
+              <h2 className="text-xl md:text-2xl font-bold text-white tracking-tight">
+                Environments &amp;{" "}
+                <span className="font-editorial italic font-normal text-amber-400 text-2xl md:text-3xl">
+                  Locations Bible
+                </span>
               </h2>
               <p className="text-xs text-zinc-300 mt-1 max-w-lg">
                 Define reusable landscapes, temple courtyards, lighting presets, and era details linked directly to scenes.

@@ -14,6 +14,7 @@ import {
   Copy,
   Loader2,
   Sparkles,
+  ImagePlus,
 } from "lucide-react";
 import { useStudio } from "@/components/layout/StudioContext";
 import { ThemeSwitcher } from "@/components/layout/ThemeSwitcher";
@@ -44,6 +45,7 @@ export default function CharactersPage() {
   // Delete Confirmation Modal
   const [deletingChar, setDeletingChar] = useState<Character | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [uploadingCharId, setUploadingCharId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -178,6 +180,60 @@ export default function CharactersPage() {
     }
   };
 
+  const handleUploadReference = async (characterId: string, file: File) => {
+    setUploadingCharId(characterId);
+    try {
+      const updated = await characterApi.uploadReference(
+        characterId,
+        file,
+        "face"
+      );
+      setCharacters((prev) =>
+        prev.map((c) => (c.id === updated.id ? updated : c))
+      );
+      toast({
+        title: "Reference portrait uploaded",
+        description: `Attached visual consistency anchor to ${updated.name}.`,
+        variant: "success",
+      });
+    } catch (err: unknown) {
+      toast({
+        title: "Upload failed",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
+    } finally {
+      setUploadingCharId(null);
+    }
+  };
+
+  const handleDeleteReference = async (characterId: string, refId: string) => {
+    try {
+      await characterApi.deleteReference(refId);
+      setCharacters((prev) =>
+        prev.map((c) =>
+          c.id === characterId
+            ? {
+                ...c,
+                references: (c.references || []).filter((r) => r.id !== refId),
+              }
+            : c
+        )
+      );
+      toast({
+        title: "Reference removed",
+        description: "Visual anchor removed from character.",
+        variant: "info",
+      });
+    } catch (err: unknown) {
+      toast({
+        title: "Remove failed",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
+    }
+  };
+
   const filteredCharacters = characters.filter(
     (c) =>
       c.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -233,8 +289,11 @@ export default function CharactersPage() {
                 <Sparkles className="w-3 h-3" />
                 <span>Visual &amp; Voice Consistency Hub</span>
               </div>
-              <h2 className="text-xl font-bold text-white tracking-tight">
-                Cast &amp; Character Bible
+              <h2 className="text-xl md:text-2xl font-bold text-white tracking-tight">
+                Cast &amp;{" "}
+                <span className="font-editorial italic font-normal text-amber-400 text-2xl md:text-3xl">
+                  Character Bible
+                </span>
               </h2>
               <p className="text-xs text-zinc-300 mt-1 max-w-lg">
                 Maintain unified wardrobe, facial prompts, and voice assignments across every scene and episode.
@@ -420,6 +479,74 @@ export default function CharactersPage() {
                       <span className="truncate">{char.personality}</span>
                     </div>
                   )}
+
+                  {/* Visual Reference Anchors */}
+                  <div className="mt-3.5 pt-3 border-t border-[var(--s-border)]">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--s-muted)]">
+                        Reference Anchors ({char.references?.length || 0})
+                      </span>
+                      <label className="inline-flex items-center gap-1 text-[10px] font-semibold cursor-pointer px-2 py-0.5 rounded-md bg-[var(--s-surface-2)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] text-[var(--s-text)] transition-colors">
+                        {uploadingCharId === char.id ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <ImagePlus
+                            className="w-3 h-3"
+                            style={{ color: "var(--s-accent)" }}
+                          />
+                        )}
+                        <span>
+                          {uploadingCharId === char.id
+                            ? "Uploading..."
+                            : "+ Reference"}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          disabled={uploadingCharId === char.id}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) handleUploadReference(char.id, f);
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                    </div>
+
+                    {char.references && char.references.length > 0 ? (
+                      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                        {char.references.map((ref) => (
+                          <div
+                            key={ref.id}
+                            className="relative group/ref w-14 h-14 rounded-xl overflow-hidden border border-[var(--s-border)] bg-black flex-shrink-0"
+                          >
+                            {ref.image_url && (
+                              <img
+                                src={ref.image_url}
+                                alt={`${char.name} reference`}
+                                className="w-full h-full object-cover"
+                              />
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleDeleteReference(char.id, ref.id)
+                              }
+                              className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/80 text-white flex items-center justify-center opacity-0 group-hover/ref:opacity-100 transition-opacity"
+                              title="Remove reference"
+                            >
+                              <X className="w-2.5 h-2.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-[var(--s-muted)] italic">
+                        No face/costume reference uploaded yet.
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 <div className="pt-4 mt-4 border-t border-[var(--s-border)] flex items-center justify-between text-[11px] text-[var(--s-muted)]">

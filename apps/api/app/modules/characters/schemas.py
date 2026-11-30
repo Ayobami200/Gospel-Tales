@@ -3,6 +3,22 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.models.enums import CharacterReferenceType
+
+
+# --- Character Reference Schemas ---
+class CharacterReferenceRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    character_id: uuid.UUID
+    media_asset_id: uuid.UUID
+    reference_type: CharacterReferenceType
+    is_primary: bool
+    notes: str | None = None
+    image_url: str | None = None
+    created_at: datetime
+
 
 # --- Voice Profile Schemas ---
 class VoiceProfileBase(BaseModel):
@@ -57,6 +73,7 @@ class CharacterRead(CharacterBase):
     id: uuid.UUID
     default_voice_profile_id: uuid.UUID | None = None
     default_voice_profile: VoiceProfileRead | None = None
+    references: list[CharacterReferenceRead] = []
     is_archived: bool
     created_by_id: uuid.UUID
     created_at: datetime

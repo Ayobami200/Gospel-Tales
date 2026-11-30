@@ -18,6 +18,10 @@ import {
   EnvironmentSetIcon,
 } from "@/components/ui/StudioIcons";
 import { createClient } from "@/lib/supabase/client";
+import {
+  clearBrowserSessionExpiry,
+  clearTabSessionActive,
+} from "@/lib/session";
 import type { User } from "@/types/auth";
 
 interface StudioSidebarProps {
@@ -31,6 +35,8 @@ export function StudioSidebar({ user }: StudioSidebarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleSignOut = async () => {
+    clearBrowserSessionExpiry();
+    clearTabSessionActive();
     const supabase = createClient();
     await supabase.auth.signOut();
     router.push("/login");

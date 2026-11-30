@@ -1,5 +1,22 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { SESSION_COOKIE_NAME } from "@/lib/session";
+
+const PROTECTED_PREFIXES = [
+  "/dashboard",
+  "/characters",
+  "/environments",
+  "/productions",
+];
+
+function clearAuthCookies(request: NextRequest, response: NextResponse) {
+  response.cookies.delete(SESSION_COOKIE_NAME);
+  request.cookies.getAll().forEach(({ name }) => {
+    if (name.startsWith("sb-")) {
+      response.cookies.delete(name);
+    }
+  });
+}
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({
@@ -35,18 +52,43 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const isAuthRoute =
-    request.nextUrl.pathname.startsWith("/login") ||
-    request.nextUrl.pathname.startsWith("/register");
-  const isDashboardRoute = request.nextUrl.pathname.startsWith("/dashboard");
+  // Check enforceable studio session expiration cookie
+  const expiryRaw = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const expiryTs = expiryRaw ? Number(expiryRaw) : 0;
+  const hasValidStudioSession =
+    Boolean(user) && Number.isFinite(expiryTs) && expiryTs > Date.now();
 
-  if (!user && isDashboardRoute) {
+  const pathname = request.nextUrl.pathname;
+  const isAuthRoute =
+    pathname.startsWith("/login") || pathname.startsWith("/register");
+  const isProtectedRoute = PROTECTED_PREFIXES.some((prefix) =>
+    pathname.startsWith(prefix)
+  );
+
+  // If Supabase has a stale cookie but studio session expired/missing, clear it
+  if (user && !hasValidStudioSession) {
+    clearAuthCookies(request, response);
+    if (isProtectedRoute) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = "/login";
+      redirectUrl.searchParams.set(
+        "message",
+        "Your studio session has expired. Please sign in again."
+      );
+      const redirectResp = NextResponse.redirect(redirectUrl);
+      clearAuthCookies(request, redirectResp);
+      return redirectResp;
+    }
+    return response;
+  }
+
+  if (!hasValidStudioSession && isProtectedRoute) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/login";
     return NextResponse.redirect(redirectUrl);
   }
 
-  if (user && isAuthRoute) {
+  if (hasValidStudioSession && isAuthRoute) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/dashboard";
     return NextResponse.redirect(redirectUrl);

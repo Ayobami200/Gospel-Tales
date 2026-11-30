@@ -43,6 +43,7 @@ class SceneBase(BaseModel):
     lighting_instructions: str | None = None
     audio_instructions: str | None = None
     generation_notes: str | None = None
+    rendered_video_url: str | None = None
     status: SceneStatus = SceneStatus.DRAFT
 
 

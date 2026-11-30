@@ -7,6 +7,10 @@ import { Eye, EyeOff, Loader2, AlertCircle } from "lucide-react";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { createClient } from "@/lib/supabase/client";
 import { authApi } from "@/lib/api";
+import {
+  markTabSessionActive,
+  setBrowserSessionExpiry,
+} from "@/lib/session";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -39,6 +43,8 @@ export default function RegisterPage() {
       }
 
       if (data.session) {
+        setBrowserSessionExpiry();
+        markTabSessionActive();
         await authApi.syncUser(
           {
             email,
