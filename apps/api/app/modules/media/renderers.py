@@ -93,13 +93,16 @@ async def render_storyboard_image(
 
 
 async def synthesize_dialogue_audio(
-    text: str, speaker: str | None = None
+    text: str,
+    speaker: str | None = None,
+    voice_override: str | None = None,
 ) -> tuple[bytes, str, str]:
     """
     Synthesize spoken MP3 audio using Microsoft Edge Neural TTS (edge-tts).
+    Uses voice_override (from VoiceProfile.provider_voice_id) when set.
     Returns (mp3_bytes, mime_type, provider_label).
     """
-    voice = pick_voice_for_speaker(speaker)
+    voice = voice_override or pick_voice_for_speaker(speaker)
     communicate = edge_tts.Communicate(text, voice)
     buffer = io.BytesIO()
     async for chunk in communicate.stream():

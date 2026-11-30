@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useState } from "react";
+import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { CheckCircle2, AlertCircle, Info, X } from "lucide-react";
 
 type ToastVariant = "success" | "error" | "info";
@@ -36,7 +36,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       variant?: ToastVariant;
     }) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      setToasts((prev) => [...prev, { id, title, description, variant }]);
+      setToasts((prev) => {
+        if (prev.some((t) => t.title === title && t.description === description)) {
+          return prev;
+        }
+        return [...prev, { id, title, description, variant }];
+      });
       setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
       }, 4500);
@@ -44,8 +49,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const contextValue = useMemo(() => ({ toast }), [toast]);
+
   return (
-    <ToastContext.Provider value={{ toast }}>
+    <ToastContext.Provider value={contextValue}>
       {children}
       <div className="fixed bottom-5 right-5 z-[100] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0">
         {toasts.map((item) => (

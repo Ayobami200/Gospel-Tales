@@ -5,7 +5,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.script import DialogueEntry, Episode, Scene
+from app.models.script import DialogueEntry, Episode, Scene, SceneCharacter
 
 
 class ScriptRepository:
@@ -29,10 +29,13 @@ class ScriptRepository:
     async def list_scenes_for_episode(
         self, episode_id: uuid.UUID
     ) -> Sequence[Scene]:
-        """List scenes belonging to an episode with dialogues eager-loaded."""
+        """List scenes belonging to an episode with dialogues and cast links eager-loaded."""
         stmt = (
             select(Scene)
-            .options(selectinload(Scene.dialogue_entries))
+            .options(
+                selectinload(Scene.dialogue_entries),
+                selectinload(Scene.character_links),
+            )
             .where(Scene.episode_id == episode_id)
             .order_by(Scene.scene_number.asc())
         )
@@ -40,14 +43,31 @@ class ScriptRepository:
         return result.scalars().all()
 
     async def get_scene(self, scene_id: uuid.UUID) -> Scene | None:
-        """Get a single scene with dialogue entries."""
+        """Get a single scene with dialogue entries and cast links."""
         stmt = (
             select(Scene)
-            .options(selectinload(Scene.dialogue_entries))
+            .options(
+                selectinload(Scene.dialogue_entries),
+                selectinload(Scene.character_links),
+            )
             .where(Scene.id == scene_id)
         )
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
+
+    async def set_scene_characters(
+        self, scene_id: uuid.UUID, character_ids: list[uuid.UUID]
+    ) -> None:
+        """Replace explicit SceneCharacter links for a scene."""
+        await self.session.execute(
+            delete(SceneCharacter).where(SceneCharacter.scene_id == scene_id)
+        )
+        seen: set[uuid.UUID] = set()
+        for cid in character_ids:
+            if cid not in seen:
+                seen.add(cid)
+                self.session.add(SceneCharacter(scene_id=scene_id, character_id=cid))
+        await self.session.flush()
 
     async def create_scene(self, scene: Scene) -> Scene:
         """Create a new scene."""
@@ -72,9 +92,8 @@ class ScriptRepository:
         """
         Delete old scenes for the episode and insert newly parsed scenes.
         """
-        await self.session.execute(delete(Scene).where(Scene.id.in_(
-            select(Scene.id).where(Scene.episode_id == episode_id)
-        )))
+        await self.session.execute(delete(Scene).where(Scene.episode_id == episode_id))
+        await self.session.flush()
         for sc in scenes:
             self.session.add(sc)
         await self.session.flush()

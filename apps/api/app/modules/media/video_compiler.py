@@ -180,3 +180,66 @@ def compile_scene_to_mp4(scene: Scene) -> bytes:
             raise RuntimeError(f"FFmpeg compilation failed: {proc.stderr[-500:]}")
 
         return out_mp4.read_bytes()
+
+
+def compile_episode_to_mp4(scenes: list[Scene]) -> bytes:
+    """
+    Assemble an ordered list of Scenes into a single Episode MP4 video.
+    Reuses already-compiled scene MP4s on disk when present, or compiles missing scenes.
+    """
+    ordered = sorted(scenes, key=lambda s: s.scene_number)
+    if not ordered:
+        raise ValueError("Cannot compile an episode with no scenes.")
+
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_dir = Path(tmp)
+        segment_paths: list[Path] = []
+
+        for idx, sc in enumerate(ordered):
+            existing = STORAGE_ROOT / "renders" / "scenes" / f"{sc.id}.mp4"
+            if existing.is_file() and existing.stat().st_size > 0:
+                segment_paths.append(existing)
+            else:
+                seg_bytes = compile_scene_to_mp4(sc)
+                seg_path = tmp_dir / f"scene_{idx}.mp4"
+                seg_path.write_bytes(seg_bytes)
+                segment_paths.append(seg_path)
+
+        if len(segment_paths) == 1:
+            return segment_paths[0].read_bytes()
+
+        concat_txt = tmp_dir / "episode_concat.txt"
+        concat_txt.write_text(
+            "\n".join(f"file '{p.as_posix()}'" for p in segment_paths),
+            encoding="utf-8",
+        )
+        out_mp4 = tmp_dir / "episode_render.mp4"
+        cmd = [
+            ffmpeg_exe,
+            "-y",
+            "-f",
+            "concat",
+            "-safe",
+            "0",
+            "-i",
+            str(concat_txt),
+            "-c:v",
+            "libx264",
+            "-preset",
+            "veryfast",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
+            "-movflags",
+            "+faststart",
+            str(out_mp4),
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if proc.returncode != 0 or not out_mp4.is_file():
+            raise RuntimeError(f"Episode FFmpeg assembly failed: {proc.stderr[-500:]}")
+
+        return out_mp4.read_bytes()

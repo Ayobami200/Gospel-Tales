@@ -1,6 +1,8 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -31,6 +33,35 @@ class Settings(BaseSettings):
     SUPABASE_URL: str = ""
     SUPABASE_JWT_SECRET: str = "gospeltales_dev_jwt_secret_change_me_in_production"
     SUPABASE_JWT_ALGORITHM: str = "HS256"
+
+    # Real-time AI Video & Storage Configuration
+    VIDEO_PROVIDER: str = "local_ffmpeg"
+    VIDEO_API_KEY: str = ""
+    VIDEO_API_BASE_URL: str = ""
+    VIDEO_REQUEST_TIMEOUT_SECONDS: int = 180
+    VIDEO_WEBHOOK_SECRET: str = ""
+    STORAGE_BACKEND: str = "local"
+    PUBLIC_MEDIA_BASE_URL: str = ""
+    S3_ENDPOINT_URL: str = ""
+    S3_BUCKET_NAME: str = ""
+    S3_ACCESS_KEY_ID: str = ""
+    S3_SECRET_ACCESS_KEY: str = ""
+    S3_REGION: str = "us-east-1"
+    MAX_DAILY_RENDERS_PER_USER: int = 50
+
+    @field_validator("DEBUG", mode="before")
+    @classmethod
+    def parse_debug_flag(cls, value: Any) -> bool:
+        """Accept boolean values as well as environment strings like 'release' or 'dev'."""
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            if normalized in {"1", "true", "yes", "on", "debug", "dev", "development"}:
+                return True
+            if normalized in {"0", "false", "no", "off", "release", "prod", "production"}:
+                return False
+        return bool(value)
 
 
 @lru_cache

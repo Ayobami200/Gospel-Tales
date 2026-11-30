@@ -109,6 +109,8 @@ class ScriptService:
             scene.generation_notes = payload.generation_notes
         if payload.status is not None:
             scene.status = payload.status
+        if payload.character_ids is not None:
+            await self.repository.set_scene_characters(scene.id, payload.character_ids)
 
         return await self.repository.update_scene(scene)
 

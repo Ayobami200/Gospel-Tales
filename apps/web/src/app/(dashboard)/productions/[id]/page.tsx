@@ -45,6 +45,7 @@ import {
   scriptApi,
   storyboardApi,
 } from "@/lib/api";
+import type { Character } from "@/types/character";
 import type { Environment } from "@/types/environment";
 import type { Episode, Production } from "@/types/production";
 import type { Scene, ScriptParseResponse, Shot } from "@/types/script";
@@ -82,11 +83,29 @@ export default function ProductionDetailPage() {
   const [scenes, setScenes] = useState<Scene[]>([]);
   const [shots, setShots] = useState<Shot[]>([]);
   const [environments, setEnvironments] = useState<Environment[]>([]);
+  const [allCharacters, setAllCharacters] = useState<Character[]>([]);
+  const [productionCast, setProductionCast] = useState<
+    Array<{
+      id: string;
+      production_id: string;
+      character_id: string;
+      character_name: string;
+      physical_appearance?: string | null;
+      primary_reference_url?: string | null;
+      role_in_production?: string | null;
+      notes?: string | null;
+    }>
+  >([]);
   const [scriptText, setScriptText] = useState(SAMPLE_SCRIPT);
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [parsing, setParsing] = useState(false);
   const [importingCast, setImportingCast] = useState(false);
+  const [castCharacterId, setCastCharacterId] = useState("");
+  const [castRoleName, setCastRoleName] = useState("");
+  const [castNotes, setCastNotes] = useState("");
+  const [savingCast, setSavingCast] = useState(false);
   const [generatingSceneId, setGeneratingSceneId] = useState<string | null>(
     null
   );
@@ -97,7 +116,7 @@ export default function ProductionDetailPage() {
   const [compilingSceneId, setCompilingSceneId] = useState<string | null>(null);
   const [preview, setPreview] = useState<ScriptParseResponse | null>(null);
   const [activeTab, setActiveTab] = useState<
-    "editor" | "scenes" | "storyboard"
+    "editor" | "cast" | "scenes" | "storyboard"
   >("editor");
 
   // New Episode Modal
@@ -113,7 +132,32 @@ export default function ProductionDetailPage() {
   const [sceneCamera, setSceneCamera] = useState("");
   const [sceneLighting, setSceneLighting] = useState("");
   const [sceneAudio, setSceneAudio] = useState("");
+  const [sceneCharacterIds, setSceneCharacterIds] = useState<string[]>([]);
   const [savingScene, setSavingScene] = useState(false);
+  const [compilingEpisode, setCompilingEpisode] = useState(false);
+  const [episodeVideoUrl, setEpisodeVideoUrl] = useState<string | null>(null);
+
+  const handleCompileEpisodeVideo = async () => {
+    if (!selectedEpisode) return;
+    setCompilingEpisode(true);
+    try {
+      const res = await mediaApi.compileEpisodeVideo(selectedEpisode.id);
+      setEpisodeVideoUrl(res.rendered_video_url);
+      toast({
+        title: "Episode Full Cut ready",
+        description: `Assembled ${res.scene_count} scenes into an episode MP4.`,
+        variant: "success",
+      });
+    } catch (err) {
+      toast({
+        title: "Episode assembly failed",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
+    } finally {
+      setCompilingEpisode(false);
+    }
+  };
 
   // Shot Create / Edit Modal
   const [shotModalSceneId, setShotModalSceneId] = useState<string | null>(null);
@@ -130,13 +174,17 @@ export default function ProductionDetailPage() {
     let active = true;
     async function loadData() {
       try {
-        const [prod, envList] = await Promise.all([
+        const [prod, envList, charList, castList] = await Promise.all([
           productionApi.getProduction(productionId),
-          environmentApi.listEnvironments(),
+          environmentApi.listEnvironments().catch(() => []),
+          characterApi.listCharacters().catch(() => []),
+          productionApi.listCast(productionId).catch(() => []),
         ]);
         if (!active) return;
         setProduction(prod);
         setEnvironments(envList);
+        setAllCharacters(charList);
+        setProductionCast(castList);
 
         let eps = await productionApi.listEpisodes(productionId);
         if (eps.length === 0) {
@@ -162,10 +210,13 @@ export default function ProductionDetailPage() {
         }
       } catch (err) {
         console.error(err);
+        if (!active) return;
+        const msg =
+          err instanceof Error ? err.message : "Could not reach studio API.";
+        setLoadError(msg);
         toast({
           title: "Failed to load production",
-          description:
-            err instanceof Error ? err.message : "Could not reach studio API.",
+          description: msg,
           variant: "error",
         });
       } finally {
@@ -176,7 +227,8 @@ export default function ProductionDetailPage() {
     return () => {
       active = false;
     };
-  }, [productionId, toast]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productionId]);
 
   const handleSelectEpisode = async (ep: Episode) => {
     setSelectedEpisode(ep);
@@ -277,14 +329,6 @@ export default function ProductionDetailPage() {
   };
 
   const handleApplyBreakdown = async () => {
-    if (!selectedEpisode) {
-      toast({
-        title: "No episode selected",
-        description: "Select or create an episode first.",
-        variant: "error",
-      });
-      return;
-    }
     if (!scriptText.trim()) {
       toast({
         title: "Empty screenplay",
@@ -295,8 +339,27 @@ export default function ProductionDetailPage() {
     }
     setParsing(true);
     try {
+      let targetEpisode = selectedEpisode;
+      if (!targetEpisode) {
+        if (!production) {
+          toast({
+            title: "Production not loaded",
+            description: "Return to Slate and open a valid production first.",
+            variant: "error",
+          });
+          return;
+        }
+        const createdEp = await productionApi.createEpisode(productionId, {
+          title: "Episode 1: Opening",
+          episode_number: episodes.length + 1,
+        });
+        setEpisodes((prev) => [...prev, createdEp]);
+        setSelectedEpisode(createdEp);
+        targetEpisode = createdEp;
+      }
+
       const savedScenes = await scriptApi.applyBreakdown(
-        selectedEpisode.id,
+        targetEpisode.id,
         scriptText
       );
       setScenes(savedScenes);
@@ -305,7 +368,7 @@ export default function ProductionDetailPage() {
       setActiveTab("scenes");
       toast({
         title: "Breakdown saved",
-        description: `Saved ${savedScenes.length} structured scenes into ${selectedEpisode.title}.`,
+        description: `Saved ${savedScenes.length} structured scenes into ${targetEpisode.title}.`,
         variant: "success",
       });
     } catch (err: unknown) {
@@ -326,6 +389,65 @@ export default function ProductionDetailPage() {
     setSceneCamera(scene.camera_instructions || "");
     setSceneLighting(scene.lighting_instructions || "");
     setSceneAudio(scene.audio_instructions || "");
+    setSceneCharacterIds(scene.character_ids || []);
+  };
+
+  const handleUpsertCast = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!castCharacterId) return;
+    setSavingCast(true);
+    try {
+      const updated = await productionApi.upsertCast(productionId, {
+        character_id: castCharacterId,
+        role_in_production: castRoleName.trim() || null,
+        notes: castNotes.trim() || null,
+      });
+      setProductionCast((prev) => {
+        const exists = prev.some((c) => c.character_id === updated.character_id);
+        return exists
+          ? prev.map((c) => (c.character_id === updated.character_id ? updated : c))
+          : [...prev, updated];
+      });
+      setCastRoleName("");
+      setCastNotes("");
+      toast({
+        title: "Actor cast to role",
+        description: `${updated.character_name} cast as ${updated.role_in_production || "Featured Actor"}.`,
+        variant: "success",
+      });
+    } catch (err) {
+      toast({
+        title: "Casting failed",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
+    } finally {
+      setSavingCast(false);
+    }
+  };
+
+  const handleRemoveCast = async (characterId: string) => {
+    try {
+      await productionApi.removeCast(productionId, characterId);
+      setProductionCast((prev) =>
+        prev.filter((c) => c.character_id !== characterId)
+      );
+      toast({ title: "Actor uncast from production", variant: "info" });
+    } catch (err) {
+      toast({
+        title: "Remove failed",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
+    }
+  };
+
+  const toggleSceneCharacter = (characterId: string) => {
+    setSceneCharacterIds((prev) =>
+      prev.includes(characterId)
+        ? prev.filter((id) => id !== characterId)
+        : [...prev, characterId]
+    );
   };
 
   const handleSaveSceneDirection = async (e: React.FormEvent) => {
@@ -339,6 +461,7 @@ export default function ProductionDetailPage() {
         camera_instructions: sceneCamera || undefined,
         lighting_instructions: sceneLighting || undefined,
         audio_instructions: sceneAudio || undefined,
+        character_ids: sceneCharacterIds,
       });
       setScenes((prev) =>
         prev.map((s) => (s.id === updated.id ? updated : s))
@@ -553,13 +676,31 @@ export default function ProductionDetailPage() {
   const handleCompileSceneVideo = async (scene: Scene) => {
     setCompilingSceneId(scene.id);
     try {
-      const updatedScene = await mediaApi.compileSceneVideo(scene.id);
+      let job = await mediaApi.compileSceneVideoAsync(scene.id);
+      for (
+        let attempt = 0;
+        attempt < 120 && (job.status === "pending" || job.status === "processing");
+        attempt += 1
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        job = await mediaApi.getJob(job.id);
+      }
+
+      if (job.status === "failed") {
+        throw new Error(job.error_message || "Scene video render failed.");
+      }
+      if (job.status !== "completed" || !job.output_url) {
+        throw new Error("Render is still running in the background. Check back shortly.");
+      }
+
       setScenes((prev) =>
-        prev.map((sc) => (sc.id === updatedScene.id ? updatedScene : sc))
+        prev.map((sc) =>
+          sc.id === scene.id ? { ...sc, rendered_video_url: job.output_url } : sc
+        )
       );
       toast({
         title: "Scene MP4 compiled",
-        description: `Video rendered for Scene ${updatedScene.scene_number}. Ready to play or download.`,
+        description: `Video rendered for Scene ${scene.scene_number}. Ready to play or download.`,
         variant: "success",
       });
     } catch (err) {
@@ -584,6 +725,46 @@ export default function ProductionDetailPage() {
           <span className="text-xs font-medium">
             Loading production workspace...
           </span>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError || !production) {
+    return (
+      <div className="flex-1 flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-2xl bg-[var(--s-surface)] border border-[var(--s-border)] p-8 text-center space-y-4 shadow-xl">
+          <div
+            className="w-12 h-12 rounded-2xl border mx-auto flex items-center justify-center"
+            style={{
+              backgroundColor: "var(--s-accent-soft)",
+              borderColor: "var(--s-accent-border)",
+              color: "var(--s-accent)",
+            }}
+          >
+            <SlateReelIcon className="w-6 h-6" />
+          </div>
+          <div>
+            <h2 className="text-base font-semibold text-[var(--s-text)]">
+              Production Not Found
+            </h2>
+            <p className="text-xs text-[var(--s-muted)] mt-1.5 leading-relaxed">
+              {loadError ||
+                "This production could not be loaded. It may have been deleted or belongs to a different database."}
+            </p>
+          </div>
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold shadow-md"
+            style={{
+              background:
+                "linear-gradient(135deg, var(--s-accent), var(--s-accent-2))",
+              color: "var(--s-accent-fg)",
+            }}
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Return to Productions Slate
+          </Link>
         </div>
       </div>
     );
@@ -732,6 +913,24 @@ export default function ProductionDetailPage() {
                 Screenplay
               </button>
               <button
+                onClick={() => setActiveTab("cast")}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all ${
+                  activeTab === "cast"
+                    ? "bg-[var(--s-surface)] text-[var(--s-text)] shadow-sm border border-[var(--s-border)]"
+                    : "text-[var(--s-muted)] hover:text-[var(--s-text)] border border-transparent"
+                }`}
+              >
+                <Users
+                  className={`w-3.5 h-3.5 ${
+                    activeTab === "cast" ? "text-[var(--s-accent)]" : ""
+                  }`}
+                />
+                Cast &amp; Roles
+                <span className="text-[10px] px-1.5 py-0.2 rounded-md bg-[var(--s-surface-2)] border border-[var(--s-border)] text-[var(--s-muted)]">
+                  {productionCast.length}
+                </span>
+              </button>
+              <button
                 onClick={() => setActiveTab("scenes")}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all ${
                   activeTab === "scenes"
@@ -786,7 +985,7 @@ export default function ProductionDetailPage() {
                 </button>
                 <button
                   onClick={handleApplyBreakdown}
-                  disabled={parsing || !selectedEpisode}
+                  disabled={parsing}
                   className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold transition-all shadow-md disabled:opacity-50"
                   style={{
                     background:
@@ -800,6 +999,28 @@ export default function ProductionDetailPage() {
                     <Send className="w-3.5 h-3.5" />
                   )}
                   {parsing ? "Saving..." : "Save Breakdown"}
+                </button>
+              </div>
+            )}
+
+            {activeTab === "storyboard" && scenes.length > 0 && selectedEpisode && (
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleCompileEpisodeVideo}
+                  disabled={compilingEpisode}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all shadow-md disabled:opacity-50"
+                  style={{
+                    background:
+                      "linear-gradient(135deg, var(--s-accent), var(--s-accent-2))",
+                    color: "var(--s-accent-fg)",
+                  }}
+                >
+                  {compilingEpisode ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Film className="w-3.5 h-3.5" />
+                  )}
+                  {compilingEpisode ? "Assembling Episode..." : "Assemble Episode MP4"}
                 </button>
               </div>
             )}
@@ -957,6 +1178,163 @@ export default function ProductionDetailPage() {
                   )}
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* Tab 1.5: Digital Actor -> Role Casting */}
+          {activeTab === "cast" && (
+            <div className="flex-1 p-6 overflow-y-auto space-y-6">
+              <div className="rounded-2xl bg-[var(--s-surface)] border border-[var(--s-border)] p-5 space-y-4 shadow-sm">
+                <div>
+                  <h3 className="text-sm font-semibold text-[var(--s-text)]">
+                    Cast Digital Actors to Script Roles
+                  </h3>
+                  <p className="text-xs text-[var(--s-muted)] mt-1">
+                    Assign permanent Digital Actors from your Character Bible to play specific roles in{" "}
+                    <span className="font-semibold text-[var(--s-text)]">
+                      {production?.title}
+                    </span>
+                    . Their face references and voice profiles follow them into every scene and shot.
+                  </p>
+                </div>
+
+                {scenes.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--s-muted)]">
+                      Script Roles:
+                    </span>
+                    {Array.from(
+                      new Set(
+                        scenes.flatMap((sc) =>
+                          sc.dialogue_entries.map((d) => d.speaker_label)
+                        )
+                      )
+                    ).map((role) => (
+                      <button
+                        key={role}
+                        type="button"
+                        onClick={() => setCastRoleName(role)}
+                        className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--s-surface-2)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] text-[var(--s-text)] transition-colors"
+                      >
+                        {role}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <form
+                  onSubmit={handleUpsertCast}
+                  className="grid grid-cols-1 md:grid-cols-4 gap-3 pt-1"
+                >
+                  <select
+                    required
+                    value={castCharacterId}
+                    onChange={(e) => setCastCharacterId(e.target.value)}
+                    className="bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3 py-2 text-xs text-[var(--s-text)] focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
+                  >
+                    <option value="">Select Digital Actor...</option>
+                    {allCharacters.map((ch) => (
+                      <option key={ch.id} value={ch.id}>
+                        {ch.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  <input
+                    type="text"
+                    value={castRoleName}
+                    onChange={(e) => setCastRoleName(e.target.value)}
+                    placeholder="Role name (e.g. DAVID)"
+                    className="bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3 py-2 text-xs text-[var(--s-text)] placeholder-[var(--s-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
+                  />
+
+                  <input
+                    type="text"
+                    value={castNotes}
+                    onChange={(e) => setCastNotes(e.target.value)}
+                    placeholder="Costume / role notes (optional)"
+                    className="bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3 py-2 text-xs text-[var(--s-text)] placeholder-[var(--s-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
+                  />
+
+                  <button
+                    type="submit"
+                    disabled={savingCast || !castCharacterId}
+                    className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition-all disabled:opacity-50"
+                    style={{
+                      background:
+                        "linear-gradient(135deg, var(--s-accent), var(--s-accent-2))",
+                      color: "var(--s-accent-fg)",
+                    }}
+                  >
+                    {savingCast ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Plus className="w-3.5 h-3.5" />
+                    )}
+                    {savingCast ? "Casting..." : "Cast Actor"}
+                  </button>
+                </form>
+              </div>
+
+              {productionCast.length === 0 ? (
+                <div className="border border-dashed border-[var(--s-border)] rounded-2xl p-12 text-center bg-[var(--s-surface)]/50">
+                  <p className="text-xs text-[var(--s-muted)]">
+                    No Digital Actors cast in this production yet. Pick an actor above and assign them to a script role.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {productionCast.map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="rounded-2xl bg-[var(--s-surface)] border border-[var(--s-border)] p-4 flex items-start gap-3.5 shadow-sm"
+                    >
+                      <div className="w-14 h-14 rounded-xl overflow-hidden bg-[var(--s-surface-2)] border border-[var(--s-border)] flex-shrink-0 flex items-center justify-center">
+                        {entry.primary_reference_url ? (
+                          <img
+                            src={entry.primary_reference_url}
+                            alt={entry.character_name}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <Users className="w-5 h-5 text-[var(--s-muted)] opacity-50" />
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-xs text-[var(--s-text)] truncate">
+                            {entry.character_name}
+                          </span>
+                          <button
+                            onClick={() => handleRemoveCast(entry.character_id)}
+                            className="p-1 rounded text-[var(--s-muted)] hover:text-rose-400 transition-colors"
+                            title="Remove from cast"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <div className="mt-1">
+                          <span
+                            className="inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border"
+                            style={{
+                              backgroundColor: "var(--s-accent-soft)",
+                              borderColor: "var(--s-accent-border)",
+                              color: "var(--s-accent)",
+                            }}
+                          >
+                            Role: {entry.role_in_production || "Featured"}
+                          </span>
+                        </div>
+                        {entry.notes && (
+                          <p className="text-[11px] text-[var(--s-muted)] mt-1.5 line-clamp-2">
+                            {entry.notes}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -1211,7 +1589,41 @@ export default function ProductionDetailPage() {
                   </button>
                 </div>
               ) : (
-                scenes.map((sc) => {
+                <>
+                  {episodeVideoUrl && (
+                    <section className="rounded-2xl bg-[var(--s-surface)] border border-[var(--s-accent-border)] p-5 space-y-3 shadow-sm">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                          <Film
+                            className="w-4 h-4"
+                            style={{ color: "var(--s-accent)" }}
+                          />
+                          <h3 className="text-sm font-semibold text-[var(--s-text)]">
+                            {selectedEpisode?.title} — Episode Full Cut
+                          </h3>
+                          <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--s-surface-2)] border border-[var(--s-border)] text-[var(--s-muted)]">
+                            MP4 Ready
+                          </span>
+                        </div>
+                        <a
+                          href={episodeVideoUrl}
+                          download={`episode-${selectedEpisode?.episode_number || 1}.mp4`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--s-surface-2)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] text-xs font-medium text-[var(--s-text)] transition-colors"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          Download Episode MP4
+                        </a>
+                      </div>
+                      <video
+                        controls
+                        src={episodeVideoUrl}
+                        className="w-full max-h-[420px] rounded-xl bg-black border border-[var(--s-border)]"
+                      />
+                    </section>
+                  )}
+                  {scenes.map((sc) => {
                   const sceneShots = shots
                     .filter((sh) => sh.scene_id === sc.id)
                     .sort((a, b) => a.shot_number - b.shot_number);
@@ -1500,7 +1912,8 @@ export default function ProductionDetailPage() {
                       )}
                     </section>
                   );
-                })
+                })}
+                </>
               )}
             </div>
           )}
@@ -1666,6 +2079,51 @@ export default function ProductionDetailPage() {
                   placeholder="e.g. Low war drums, wind howl, subtle strings swell..."
                   className="w-full bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3.5 py-2 text-xs text-[var(--s-text)] resize-none focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
+                  Cast in Scene (Speaking &amp; Silent Actors)
+                </label>
+                {allCharacters.length === 0 ? (
+                  <p className="text-[11px] text-[var(--s-muted)]">
+                    No Digital Actors in your Character Bible yet.
+                  </p>
+                ) : (
+                  <div className="max-h-32 overflow-y-auto grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-[var(--s-surface-2)] border border-[var(--s-border)]">
+                    {allCharacters.map((ch) => {
+                      const checked = sceneCharacterIds.includes(ch.id);
+                      const roleMatch = productionCast.find(
+                        (pc) => pc.character_id === ch.id
+                      );
+                      return (
+                        <label
+                          key={ch.id}
+                          className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer border transition-colors ${
+                            checked
+                              ? "bg-[var(--s-accent-soft)] border-[var(--s-accent-border)] text-[var(--s-text)]"
+                              : "bg-[var(--s-surface)] border-[var(--s-border)] text-[var(--s-muted)] hover:text-[var(--s-text)]"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleSceneCharacter(ch.id)}
+                            className="accent-[var(--s-accent)]"
+                          />
+                          <span className="truncate font-medium">
+                            {ch.name}
+                          </span>
+                          {roleMatch?.role_in_production && (
+                            <span className="text-[9px] uppercase text-[var(--s-accent)] truncate">
+                              ({roleMatch.role_in_production})
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <div className="flex justify-end gap-2.5 pt-2">

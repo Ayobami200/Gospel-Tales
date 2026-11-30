@@ -40,6 +40,11 @@ export default function CharactersPage() {
   const [personality, setPersonality] = useState("");
   const [age, setAge] = useState("");
   const [selectedVoiceId, setSelectedVoiceId] = useState("");
+  const [initialRefFile, setInitialRefFile] = useState<File | null>(null);
+  const [showNewVoiceForm, setShowNewVoiceForm] = useState(false);
+  const [newVoiceName, setNewVoiceName] = useState("");
+  const [newVoiceProviderId, setNewVoiceProviderId] = useState("en-US-AndrewNeural");
+  const [creatingVoice, setCreatingVoice] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   // Delete Confirmation Modal
@@ -78,6 +83,8 @@ export default function CharactersPage() {
     setPersonality("");
     setAge("");
     setSelectedVoiceId("");
+    setInitialRefFile(null);
+    setShowNewVoiceForm(false);
     setIsModalOpen(true);
   };
 
@@ -88,7 +95,39 @@ export default function CharactersPage() {
     setPersonality(char.personality || "");
     setAge(char.age_description || "");
     setSelectedVoiceId(char.default_voice_profile_id || "");
+    setInitialRefFile(null);
+    setShowNewVoiceForm(false);
     setIsModalOpen(true);
+  };
+
+  const handleCreateVoiceProfile = async () => {
+    if (!newVoiceName.trim()) return;
+    setCreatingVoice(true);
+    try {
+      const vp = await characterApi.createVoiceProfile({
+        name: newVoiceName.trim(),
+        provider: "edge-tts",
+        provider_voice_id: newVoiceProviderId,
+        language: "en",
+      });
+      setVoices((prev) => [...prev, vp]);
+      setSelectedVoiceId(vp.id);
+      setNewVoiceName("");
+      setShowNewVoiceForm(false);
+      toast({
+        title: "Voice profile created",
+        description: `Assigned "${vp.name}" (${vp.provider_voice_id}) to this actor.`,
+        variant: "success",
+      });
+    } catch (err: unknown) {
+      toast({
+        title: "Voice creation failed",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
+    } finally {
+      setCreatingVoice(false);
+    }
   };
 
   const handleSaveCharacter = async (e: React.FormEvent) => {
@@ -109,22 +148,29 @@ export default function CharactersPage() {
           prev.map((c) => (c.id === updated.id ? updated : c))
         );
         toast({
-          title: "Character updated",
+          title: "Digital Actor updated",
           description: `Saved updates for "${updated.name}".`,
           variant: "success",
         });
       } else {
-        const newChar = await characterApi.createCharacter({
+        let newChar = await characterApi.createCharacter({
           name: name.trim(),
           physical_appearance: appearance.trim() || undefined,
           personality: personality.trim() || undefined,
           age_description: age.trim() || undefined,
           default_voice_profile_id: selectedVoiceId || undefined,
         });
+        if (initialRefFile) {
+          newChar = await characterApi.uploadReference(
+            newChar.id,
+            initialRefFile,
+            "face"
+          );
+        }
         setCharacters((prev) => [newChar, ...prev]);
         toast({
-          title: "Character created",
-          description: `Added "${newChar.name}" to the Character Bible.`,
+          title: "Digital Actor created",
+          description: `Added "${newChar.name}" to your permanent Digital Actors roster.`,
           variant: "success",
         });
       }
@@ -252,7 +298,7 @@ export default function CharactersPage() {
           </h1>
           <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--s-surface-2)] border border-[var(--s-border)] text-[var(--s-muted)]">
             {characters.length}{" "}
-            {characters.length === 1 ? "Character" : "Characters"}
+            {characters.length === 1 ? "Digital Actor" : "Digital Actors"}
           </span>
         </div>
 
@@ -268,7 +314,7 @@ export default function CharactersPage() {
             }}
           >
             <Plus className="w-4 h-4" />
-            New Character
+            Build Digital Actor
           </button>
         </div>
       </header>
@@ -279,7 +325,7 @@ export default function CharactersPage() {
         <section className="relative rounded-3xl overflow-hidden border border-[var(--s-border)] min-h-[160px] flex items-end group shadow-xl">
           <img
             src="/images/characters-banner.jpg"
-            alt="Character Bible Art Department"
+            alt="Digital Actors Studio"
             className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-105"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/55 to-black/25" />
@@ -287,23 +333,23 @@ export default function CharactersPage() {
             <div>
               <div className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-amber-300 mb-1.5">
                 <Sparkles className="w-3 h-3" />
-                <span>Visual &amp; Voice Consistency Hub</span>
+                <span>Permanent Talent Roster</span>
               </div>
               <h2 className="text-xl md:text-2xl font-bold text-white tracking-tight">
-                Cast &amp;{" "}
+                Studio{" "}
                 <span className="font-editorial italic font-normal text-amber-400 text-2xl md:text-3xl">
-                  Character Bible
+                  Digital Actors
                 </span>
               </h2>
               <p className="text-xs text-zinc-300 mt-1 max-w-lg">
-                Maintain unified wardrobe, facial prompts, and voice assignments across every scene and episode.
+                Build reusable AI actors from scratch with reference portraits, physical traits, and neural voice profiles — then cast them into any role across productions.
               </p>
             </div>
             <button
               onClick={openCreateModal}
               className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/15 text-xs font-semibold text-white transition-all flex-shrink-0"
             >
-              + Register Cast Member
+              + Build Digital Actor
             </button>
           </div>
         </section>
@@ -575,7 +621,7 @@ export default function CharactersPage() {
               <div className="flex items-center gap-2">
                 <CharacterCastIcon className="w-4 h-4 text-[var(--s-accent)]" />
                 <h3 className="text-sm font-semibold text-[var(--s-text)]">
-                  {editingChar ? "Edit Character Profile" : "New Character Profile"}
+                  {editingChar ? "Edit Digital Actor" : "Build Digital Actor"}
                 </h3>
               </div>
               <button
@@ -587,16 +633,16 @@ export default function CharactersPage() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveCharacter} className="space-y-4">
+            <form onSubmit={handleSaveCharacter} className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
-                    Character Name *
+                    Actor Name *
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. David, Goliath, Esther"
+                    placeholder="e.g. Caleb, Miriam, Marcus"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     className="w-full bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3.5 py-2 text-xs text-[var(--s-text)] placeholder-[var(--s-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
@@ -605,11 +651,11 @@ export default function CharactersPage() {
 
                 <div>
                   <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
-                    Age / Demographic
+                    Age &amp; Build
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. Youthful shepherd, ~18"
+                    placeholder="e.g. Young adult ~20, athletic"
                     value={age}
                     onChange={(e) => setAge(e.target.value)}
                     className="w-full bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3.5 py-2 text-xs text-[var(--s-text)] placeholder-[var(--s-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
@@ -619,11 +665,11 @@ export default function CharactersPage() {
 
               <div>
                 <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
-                  Visual Appearance &amp; Wardrobe (AI Prompt)
+                  Physical Appearance &amp; Facial Traits (AI Prompt)
                 </label>
                 <textarea
                   rows={3}
-                  placeholder="e.g. Wavy brown hair, sun-bronzed skin, wearing a hand-woven linen tunic and sheepskin vest, carrying an olive wood staff..."
+                  placeholder="e.g. Curly dark hair, warm olive skin, expressive brown eyes, strong jawline, stylized 3D animated cinema look..."
                   value={appearance}
                   onChange={(e) => setAppearance(e.target.value)}
                   className="w-full bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3.5 py-2.5 text-xs text-[var(--s-text)] placeholder-[var(--s-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)] resize-none"
@@ -632,22 +678,100 @@ export default function CharactersPage() {
 
               <div>
                 <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
-                  Personality &amp; Temperament
+                  Personality &amp; Acting Style
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. Courageous, steadfast faith, gentle demeanor"
+                  placeholder="e.g. Courageous, calm authority, warm delivery"
                   value={personality}
                   onChange={(e) => setPersonality(e.target.value)}
                   className="w-full bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3.5 py-2 text-xs text-[var(--s-text)] placeholder-[var(--s-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
                 />
               </div>
 
-              {voices.length > 0 && (
+              {!editingChar && (
                 <div>
                   <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
+                    Face Reference Portrait (Optional)
+                  </label>
+                  <label className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[var(--s-surface-2)] border border-dashed border-[var(--s-border)] hover:border-[var(--s-accent-border)] cursor-pointer text-xs text-[var(--s-text)] transition-colors">
+                    <span className="flex items-center gap-2 truncate">
+                      <ImagePlus
+                        className="w-4 h-4 flex-shrink-0"
+                        style={{ color: "var(--s-accent)" }}
+                      />
+                      <span className="truncate">
+                        {initialRefFile
+                          ? initialRefFile.name
+                          : "Choose face portrait image (PNG, JPG, WebP)..."}
+                      </span>
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) =>
+                        setInitialRefFile(e.target.files?.[0] || null)
+                      }
+                    />
+                  </label>
+                </div>
+              )}
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-medium text-[var(--s-muted)]">
                     Default Voice Profile
                   </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewVoiceForm((v) => !v)}
+                    className="text-[11px] font-semibold hover:underline"
+                    style={{ color: "var(--s-accent)" }}
+                  >
+                    {showNewVoiceForm ? "Cancel" : "+ New Voice Profile"}
+                  </button>
+                </div>
+
+                {showNewVoiceForm ? (
+                  <div className="p-3 rounded-xl bg-[var(--s-surface-2)] border border-[var(--s-accent-border)] space-y-2.5">
+                    <input
+                      type="text"
+                      placeholder="Voice name (e.g. Warm Shepherd)"
+                      value={newVoiceName}
+                      onChange={(e) => setNewVoiceName(e.target.value)}
+                      className="w-full bg-[var(--s-surface)] border border-[var(--s-border)] rounded-lg px-3 py-1.5 text-xs text-[var(--s-text)]"
+                    />
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={newVoiceProviderId}
+                        onChange={(e) => setNewVoiceProviderId(e.target.value)}
+                        className="flex-1 bg-[var(--s-surface)] border border-[var(--s-border)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--s-text)]"
+                      >
+                        <option value="en-US-AndrewNeural">Andrew (Warm Male)</option>
+                        <option value="en-US-BrianNeural">Brian (Deep Narrator)</option>
+                        <option value="en-US-ChristopherNeural">Christopher (Calm Male)</option>
+                        <option value="en-US-AriaNeural">Aria (Expressive Female)</option>
+                        <option value="en-US-JennyNeural">Jenny (Gentle Female)</option>
+                        <option value="en-GB-RyanNeural">Ryan (British Male)</option>
+                        <option value="en-GB-SoniaNeural">Sonia (British Female)</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={handleCreateVoiceProfile}
+                        disabled={creatingVoice || !newVoiceName.trim()}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50"
+                        style={{
+                          background:
+                            "linear-gradient(135deg, var(--s-accent), var(--s-accent-2))",
+                          color: "var(--s-accent-fg)",
+                        }}
+                      >
+                        {creatingVoice ? "Saving..." : "Save Voice"}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
                   <select
                     value={selectedVoiceId}
                     onChange={(e) => setSelectedVoiceId(e.target.value)}
@@ -656,12 +780,12 @@ export default function CharactersPage() {
                     <option value="">Default Voice Model</option>
                     {voices.map((v) => (
                       <option key={v.id} value={v.id}>
-                        {v.name} ({v.provider})
+                        {v.name} ({v.provider_voice_id || v.provider})
                       </option>
                     ))}
                   </select>
-                </div>
-              )}
+                )}
+              </div>
 
               <div className="flex items-center justify-end gap-2.5 pt-2">
                 <button
@@ -684,7 +808,7 @@ export default function CharactersPage() {
                   {submitting && (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   )}
-                  {editingChar ? "Save Changes" : "Save Character"}
+                  {editingChar ? "Save Changes" : "Create Digital Actor"}
                 </button>
               </div>
             </form>

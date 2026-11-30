@@ -65,6 +65,7 @@ class SceneUpdate(BaseModel):
     audio_instructions: str | None = None
     generation_notes: str | None = None
     status: SceneStatus | None = None
+    character_ids: list[uuid.UUID] | None = None
 
 
 class SceneRead(SceneBase):
@@ -76,6 +77,7 @@ class SceneRead(SceneBase):
     created_at: datetime
     updated_at: datetime
     dialogue_entries: list[DialogueEntryRead] = []
+    character_ids: list[uuid.UUID] = []
 
 
 # --- Screenplay Breakdown Schemas ---

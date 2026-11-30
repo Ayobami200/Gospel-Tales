@@ -2,11 +2,16 @@ import uuid
 from collections.abc import Sequence
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.auth import get_current_user
 from app.db.session import get_db
+from app.models.character import Character, CharacterReference
+from app.models.production import ProductionCharacter
 from app.models.user import User
 from app.modules.productions.repository import ProductionRepository
 from app.modules.productions.schemas import (
@@ -175,4 +180,152 @@ async def delete_episode(
 ) -> None:
     """Delete an episode."""
     await service.delete_episode(episode_id)
+    await session.commit()
+
+
+# --- Digital Actor -> Role Casting ---
+class ProductionCastUpsert(BaseModel):
+    """Assign a permanent Digital Actor (Character) to a Role in this production."""
+
+    character_id: uuid.UUID
+    role_in_production: str | None = None
+    voice_profile_override_id: uuid.UUID | None = None
+    notes: str | None = None
+
+
+class ProductionCastEntryRead(BaseModel):
+    """Serialized cast assignment showing the Digital Actor and their Role."""
+
+    id: uuid.UUID
+    production_id: uuid.UUID
+    character_id: uuid.UUID
+    character_name: str
+    physical_appearance: str | None = None
+    primary_reference_url: str | None = None
+    default_voice_profile_id: uuid.UUID | None = None
+    role_in_production: str | None = None
+    voice_profile_override_id: uuid.UUID | None = None
+    notes: str | None = None
+
+
+def _serialize_cast_entry(link: ProductionCharacter) -> ProductionCastEntryRead:
+    ch = link.character
+    primary_url = None
+    if ch and ch.references:
+        ordered = sorted(ch.references, key=lambda r: (not r.is_primary, r.sort_order))
+        for ref in ordered:
+            if ref.media_asset and ref.media_asset.storage_key:
+                primary_url = f"/api/v1/media/files/{ref.media_asset.storage_key}"
+                break
+    return ProductionCastEntryRead(
+        id=link.id,
+        production_id=link.production_id,
+        character_id=link.character_id,
+        character_name=ch.name if ch else "Unknown Actor",
+        physical_appearance=ch.physical_appearance if ch else None,
+        primary_reference_url=primary_url,
+        default_voice_profile_id=ch.default_voice_profile_id if ch else None,
+        role_in_production=link.role_in_production,
+        voice_profile_override_id=link.voice_profile_override_id,
+        notes=link.notes,
+    )
+
+
+@router.get(
+    "/{production_id}/cast",
+    response_model=list[ProductionCastEntryRead],
+    summary="List Digital Actors cast into roles for this production",
+)
+async def list_production_cast(
+    production_id: uuid.UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> list[ProductionCastEntryRead]:
+    """Return all ProductionCharacter casting assignments for a production."""
+    stmt = (
+        select(ProductionCharacter)
+        .options(
+            selectinload(ProductionCharacter.character)
+            .selectinload(Character.references)
+            .selectinload(CharacterReference.media_asset)
+        )
+        .where(ProductionCharacter.production_id == production_id)
+        .order_by(ProductionCharacter.created_at.asc())
+    )
+    links = (await session.execute(stmt)).scalars().all()
+    return [_serialize_cast_entry(link) for link in links]
+
+
+@router.put(
+    "/{production_id}/cast",
+    response_model=ProductionCastEntryRead,
+    summary="Cast a Digital Actor into a role in this production",
+)
+async def upsert_production_cast(
+    production_id: uuid.UUID,
+    payload: ProductionCastUpsert,
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> ProductionCastEntryRead:
+    """Create or update a Digital Actor -> Role casting in a production."""
+    ch = (
+        await session.execute(select(Character).where(Character.id == payload.character_id))
+    ).scalar_one_or_none()
+    if not ch:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Digital Actor (Character) not found",
+        )
+
+    stmt = select(ProductionCharacter).where(
+        ProductionCharacter.production_id == production_id,
+        ProductionCharacter.character_id == payload.character_id,
+    )
+    existing = (await session.execute(stmt)).scalar_one_or_none()
+    if existing:
+        existing.role_in_production = payload.role_in_production
+        existing.voice_profile_override_id = payload.voice_profile_override_id
+        existing.notes = payload.notes
+    else:
+        existing = ProductionCharacter(
+            production_id=production_id,
+            character_id=payload.character_id,
+            role_in_production=payload.role_in_production,
+            voice_profile_override_id=payload.voice_profile_override_id,
+            notes=payload.notes,
+        )
+        session.add(existing)
+    await session.commit()
+
+    refreshed_stmt = (
+        select(ProductionCharacter)
+        .options(
+            selectinload(ProductionCharacter.character)
+            .selectinload(Character.references)
+            .selectinload(CharacterReference.media_asset)
+        )
+        .where(ProductionCharacter.id == existing.id)
+    )
+    refreshed = (await session.execute(refreshed_stmt)).scalar_one()
+    return _serialize_cast_entry(refreshed)
+
+
+@router.delete(
+    "/{production_id}/cast/{character_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Remove a cast assignment from this production",
+)
+async def remove_production_cast(
+    production_id: uuid.UUID,
+    character_id: uuid.UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    """Uncast a Digital Actor from a production."""
+    await session.execute(
+        delete(ProductionCharacter).where(
+            ProductionCharacter.production_id == production_id,
+            ProductionCharacter.character_id == character_id,
+        )
+    )
     await session.commit()

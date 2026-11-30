@@ -130,6 +130,58 @@ export const productionApi = {
       body: JSON.stringify(payload),
       token,
     }),
+
+  listCast: (productionId: string, token?: string) =>
+    apiClient<
+      Array<{
+        id: string;
+        production_id: string;
+        character_id: string;
+        character_name: string;
+        physical_appearance?: string | null;
+        primary_reference_url?: string | null;
+        default_voice_profile_id?: string | null;
+        role_in_production?: string | null;
+        voice_profile_override_id?: string | null;
+        notes?: string | null;
+      }>
+    >(`/productions/${productionId}/cast`, {
+      method: "GET",
+      token,
+    }),
+
+  upsertCast: (
+    productionId: string,
+    payload: {
+      character_id: string;
+      role_in_production?: string | null;
+      voice_profile_override_id?: string | null;
+      notes?: string | null;
+    },
+    token?: string
+  ) =>
+    apiClient<{
+      id: string;
+      production_id: string;
+      character_id: string;
+      character_name: string;
+      physical_appearance?: string | null;
+      primary_reference_url?: string | null;
+      default_voice_profile_id?: string | null;
+      role_in_production?: string | null;
+      voice_profile_override_id?: string | null;
+      notes?: string | null;
+    }>(`/productions/${productionId}/cast`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+      token,
+    }),
+
+  removeCast: (productionId: string, characterId: string, token?: string) =>
+    apiClient<void>(`/productions/${productionId}/cast/${characterId}`, {
+      method: "DELETE",
+      token,
+    }),
 };
 
 export const scriptApi = {
@@ -241,6 +293,22 @@ export const characterApi = {
         token,
       }
     ),
+
+  createVoiceProfile: (
+    payload: {
+      name: string;
+      provider: string;
+      provider_voice_id?: string | null;
+      tone_description?: string | null;
+      language?: string;
+    },
+    token?: string
+  ) =>
+    apiClient<import("@/types/character").VoiceProfile>("/characters/voices", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      token,
+    }),
 
   uploadReference: async (
     characterId: string,
@@ -411,4 +479,99 @@ export const mediaApi = {
         token,
       }
     ),
+
+  compileSceneVideoAsync: (sceneId: string, provider?: string, token?: string) => {
+    const query = provider ? `?provider=${encodeURIComponent(provider)}` : "";
+    return apiClient<{
+      id: string;
+      status: string;
+      scene_id: string | null;
+      output_url: string | null;
+      error_message: string | null;
+    }>(`/media/scenes/${sceneId}/compile-video-async${query}`, {
+      method: "POST",
+      token,
+    });
+  },
+
+  getJob: (jobId: string, token?: string) =>
+    apiClient<{
+      id: string;
+      status: string;
+      scene_id: string | null;
+      output_url: string | null;
+      error_message: string | null;
+    }>(`/media/jobs/${jobId}`, {
+      method: "GET",
+      token,
+    }),
+
+  compileEpisodeVideo: (episodeId: string, token?: string) =>
+    apiClient<{
+      episode_id: string;
+      rendered_video_url: string;
+      scene_count: number;
+    }>(`/media/episodes/${episodeId}/compile-video`, {
+      method: "POST",
+      token,
+    }),
+
+  getStorageStatus: (token?: string) =>
+    apiClient<{
+      storage_backend: string;
+      public_media_base_url: string;
+      s3_endpoint_url: string;
+      s3_bucket_name: string;
+      s3_region: string;
+      s3_configured: boolean;
+      video_provider: string;
+      max_daily_renders_per_user: number;
+      local_root: string;
+      total_files: number;
+      total_bytes: number;
+      categories: {
+        references: number;
+        renders: number;
+        audio: number;
+        other: number;
+      };
+    }>("/media/storage/status", {
+      method: "GET",
+      token,
+    }),
+
+  updateStorageConfig: (
+    payload: {
+      storage_backend?: string;
+      public_media_base_url?: string;
+      s3_endpoint_url?: string;
+      s3_bucket_name?: string;
+      s3_region?: string;
+      video_provider?: string;
+    },
+    token?: string
+  ) =>
+    apiClient<{
+      storage_backend: string;
+      public_media_base_url: string;
+      s3_endpoint_url: string;
+      s3_bucket_name: string;
+      s3_region: string;
+      s3_configured: boolean;
+      video_provider: string;
+      max_daily_renders_per_user: number;
+      local_root: string;
+      total_files: number;
+      total_bytes: number;
+      categories: {
+        references: number;
+        renders: number;
+        audio: number;
+        other: number;
+      };
+    }>("/media/storage/config", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+      token,
+    }),
 };

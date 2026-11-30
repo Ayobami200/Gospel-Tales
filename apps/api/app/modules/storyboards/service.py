@@ -75,10 +75,7 @@ class StoryboardService:
         return await self.repository.list_shots_for_episode(episode_id)
 
     async def _load_scene_characters(self, scene: Scene) -> Sequence[Character]:
-        speaker_names = list(
-            {d.speaker_label for d in scene.dialogue_entries if d.speaker_label}
-        )
-        return await self.repository.list_characters_by_names(speaker_names)
+        return await self.repository.list_characters_for_scene(scene)
 
     async def create_shot(self, scene_id: uuid.UUID, payload: ShotCreate) -> Shot:
         """Create a single shot and auto-compile its prompt if omitted."""

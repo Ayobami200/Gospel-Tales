@@ -6,7 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.character import Character
-from app.models.script import Scene, Shot
+from app.models.production import ProductionCharacter
+from app.models.script import Scene, SceneCharacter, Shot
 
 
 class StoryboardRepository:
@@ -16,11 +17,13 @@ class StoryboardRepository:
         self.session = session
 
     async def get_scene_with_context(self, scene_id: uuid.UUID) -> Scene | None:
-        """Load scene with environment, dialogue entries, and existing shots."""
+        """Load scene with environment, episode, cast links, dialogue entries, and existing shots."""
         stmt = (
             select(Scene)
             .options(
                 selectinload(Scene.environment),
+                selectinload(Scene.episode),
+                selectinload(Scene.character_links).selectinload(SceneCharacter.character),
                 selectinload(Scene.dialogue_entries),
                 selectinload(Scene.shots),
             )
@@ -29,14 +32,40 @@ class StoryboardRepository:
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def list_characters_by_names(self, names: list[str]) -> Sequence[Character]:
-        """Fetch character bible entries matching speaker names (case-insensitive)."""
-        if not names:
-            return []
-        lowered = [n.strip().lower() for n in names if n.strip()]
-        stmt = select(Character).where(func.lower(Character.name).in_(lowered))
-        result = await self.session.execute(stmt)
-        return result.scalars().all()
+    async def list_characters_for_scene(self, scene: Scene) -> Sequence[Character]:
+        """
+        Resolve Digital Actors for a scene from:
+        1. Explicit SceneCharacter picks (including silent characters)
+        2. ProductionCharacter role_in_production matching dialogue speaker labels
+        3. Fallback Character.name matching dialogue speaker labels
+        """
+        by_id: dict[uuid.UUID, Character] = {}
+        for link in scene.character_links:
+            if link.character:
+                by_id[link.character.id] = link.character
+
+        speaker_names = list(
+            {d.speaker_label.strip().lower() for d in scene.dialogue_entries if d.speaker_label and d.speaker_label.strip()}
+        )
+        if speaker_names:
+            if scene.episode:
+                prod_stmt = (
+                    select(ProductionCharacter)
+                    .options(selectinload(ProductionCharacter.character))
+                    .where(
+                        ProductionCharacter.production_id == scene.episode.production_id,
+                        func.lower(ProductionCharacter.role_in_production).in_(speaker_names),
+                    )
+                )
+                for plink in (await self.session.execute(prod_stmt)).scalars().all():
+                    if plink.character:
+                        by_id[plink.character.id] = plink.character
+
+            char_stmt = select(Character).where(func.lower(Character.name).in_(speaker_names))
+            for ch in (await self.session.execute(char_stmt)).scalars().all():
+                by_id.setdefault(ch.id, ch)
+
+        return list(by_id.values())
 
     async def list_shots_for_scene(self, scene_id: uuid.UUID) -> Sequence[Shot]:
         """List all shots in a scene ordered by shot_number."""

@@ -31,6 +31,7 @@ export interface Scene {
   created_at: string;
   updated_at: string;
   dialogue_entries: DialogueEntry[];
+  character_ids?: string[];
 }
 
 export interface ParsedDialogue {

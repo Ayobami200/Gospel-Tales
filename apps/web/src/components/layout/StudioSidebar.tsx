@@ -10,6 +10,7 @@ import {
   Menu,
   X,
   Film,
+  HardDrive,
 } from "lucide-react";
 import {
   GospelTalesLogoMark,
@@ -50,7 +51,7 @@ export function StudioSidebar({ user }: StudioSidebarProps) {
       active: pathname === "/dashboard" || pathname.startsWith("/productions"),
     },
     {
-      label: "Character Bible",
+      label: "Digital Actors",
       href: "/characters",
       icon: CharacterCastIcon,
       active: pathname === "/characters",
@@ -60,6 +61,12 @@ export function StudioSidebar({ user }: StudioSidebarProps) {
       href: "/environments",
       icon: EnvironmentSetIcon,
       active: pathname === "/environments",
+    },
+    {
+      label: "Storage & Render",
+      href: "/storage",
+      icon: HardDrive,
+      active: pathname === "/storage",
     },
   ];
 

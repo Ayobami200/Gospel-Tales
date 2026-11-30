@@ -157,6 +157,11 @@ class Scene(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         order_by="Shot.shot_number",
     )
 
+    @property
+    def character_ids(self) -> list[uuid.UUID]:
+        """IDs of Digital Actors explicitly cast into this scene."""
+        return [link.character_id for link in self.character_links]
+
 
 class SceneCharacter(UUIDPrimaryKeyMixin, Base):
     """Associates characters appearing in a scene."""
