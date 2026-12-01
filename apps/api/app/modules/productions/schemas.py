@@ -16,7 +16,7 @@ class EpisodeBase(BaseModel):
 
 
 class EpisodeCreate(EpisodeBase):
-    production_id: uuid.UUID
+    production_id: uuid.UUID | None = None
     season_id: uuid.UUID | None = None
 
 

@@ -14,6 +14,7 @@ import {
   Copy,
   Loader2,
   Sparkles,
+  ImagePlus,
 } from "lucide-react";
 import { useStudio } from "@/components/layout/StudioContext";
 import { ThemeSwitcher } from "@/components/layout/ThemeSwitcher";
@@ -38,11 +39,13 @@ export default function EnvironmentsPage() {
   const [visual, setVisual] = useState("");
   const [lighting, setLighting] = useState("");
   const [timePeriod, setTimePeriod] = useState("");
+  const [initialRefFile, setInitialRefFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   // Delete Confirmation Modal
   const [deletingEnv, setDeletingEnv] = useState<Environment | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [uploadingEnvId, setUploadingEnvId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -106,14 +109,22 @@ export default function EnvironmentsPage() {
           variant: "success",
         });
       } else {
-        const created = await environmentApi.createEnvironment({
+        let created = await environmentApi.createEnvironment({
           name: name.trim(),
           description: description.trim() || undefined,
           visual_characteristics: visual.trim() || undefined,
           lighting_info: lighting.trim() || undefined,
           time_period: timePeriod.trim() || undefined,
         });
+        if (initialRefFile) {
+          created = await environmentApi.uploadReference(
+            created.id,
+            initialRefFile,
+            "establishing"
+          );
+        }
         setEnvironments((prev) => [created, ...prev]);
+        setInitialRefFile(null);
         toast({
           title: "Location created",
           description: `Added "${created.name}" to the Locations Bible.`,
@@ -129,6 +140,58 @@ export default function EnvironmentsPage() {
       });
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleUploadReference = async (envId: string, file: File) => {
+    setUploadingEnvId(envId);
+    try {
+      const updated = await environmentApi.uploadReference(
+        envId,
+        file,
+        "establishing"
+      );
+      setEnvironments((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item))
+      );
+      toast({
+        title: "Location reference uploaded",
+        description: "Set reference image saved for visual consistency.",
+        variant: "success",
+      });
+    } catch (err) {
+      toast({
+        title: "Upload failed",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
+    } finally {
+      setUploadingEnvId(null);
+    }
+  };
+
+  const handleDeleteReference = async (envId: string, refId: string) => {
+    try {
+      await environmentApi.deleteReference(refId);
+      setEnvironments((prev) =>
+        prev.map((item) =>
+          item.id === envId
+            ? {
+                ...item,
+                references: (item.references || []).filter(
+                  (r) => r.id !== refId
+                ),
+              }
+            : item
+        )
+      );
+      toast({ title: "Reference removed", variant: "info" });
+    } catch (err) {
+      toast({
+        title: "Remove failed",
+        description: err instanceof Error ? err.message : "Unexpected error",
+        variant: "error",
+      });
     }
   };
 
@@ -413,6 +476,74 @@ export default function EnvironmentsPage() {
                       <span className="truncate">{env.lighting_info}</span>
                     </div>
                   )}
+
+                  {/* Visual Reference Anchors */}
+                  <div className="mt-3.5 pt-3 border-t border-[var(--s-border)]">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--s-muted)]">
+                        Set References ({env.references?.length || 0})
+                      </span>
+                      <label className="inline-flex items-center gap-1 text-[10px] font-semibold cursor-pointer px-2 py-0.5 rounded-md bg-[var(--s-surface-2)] border border-[var(--s-border)] hover:border-[var(--s-accent-border)] text-[var(--s-text)] transition-colors">
+                        {uploadingEnvId === env.id ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <ImagePlus
+                            className="w-3 h-3"
+                            style={{ color: "var(--s-accent)" }}
+                          />
+                        )}
+                        <span>
+                          {uploadingEnvId === env.id
+                            ? "Uploading..."
+                            : "+ Reference"}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          disabled={uploadingEnvId === env.id}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) handleUploadReference(env.id, f);
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                    </div>
+
+                    {env.references && env.references.length > 0 ? (
+                      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                        {env.references.map((ref) => (
+                          <div
+                            key={ref.id}
+                            className="relative group/ref w-20 h-14 rounded-lg overflow-hidden border border-[var(--s-border)] bg-[var(--s-surface-2)] flex-shrink-0"
+                          >
+                            {ref.image_url && (
+                              <img
+                                src={ref.image_url}
+                                alt={ref.reference_type}
+                                className="w-full h-full object-cover"
+                              />
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleDeleteReference(env.id, ref.id)
+                              }
+                              className="absolute top-0.5 right-0.5 p-0.5 rounded bg-black/75 text-white opacity-0 group-hover/ref:opacity-100 transition-opacity"
+                              title="Remove reference"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-[var(--s-muted)] italic">
+                        No set reference images uploaded yet.
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 <div className="pt-4 mt-4 border-t border-[var(--s-border)] flex items-center justify-between text-[11px] text-[var(--s-muted)]">
@@ -511,6 +642,35 @@ export default function EnvironmentsPage() {
                   className="w-full bg-[var(--s-surface-2)] border border-[var(--s-border)] rounded-xl px-3.5 py-2 text-xs text-[var(--s-text)] placeholder-[var(--s-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--s-accent-border)]"
                 />
               </div>
+
+              {!editingEnv && (
+                <div>
+                  <label className="block text-xs font-medium text-[var(--s-muted)] mb-1.5">
+                    Establishing Reference Image (Optional)
+                  </label>
+                  <label className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[var(--s-surface-2)] border border-dashed border-[var(--s-border)] hover:border-[var(--s-accent-border)] cursor-pointer text-xs text-[var(--s-text)] transition-colors">
+                    <span className="flex items-center gap-2 truncate">
+                      <ImagePlus
+                        className="w-4 h-4 flex-shrink-0"
+                        style={{ color: "var(--s-accent)" }}
+                      />
+                      <span className="truncate">
+                        {initialRefFile
+                          ? initialRefFile.name
+                          : "Choose set reference image (PNG, JPG, WebP)..."}
+                      </span>
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) =>
+                        setInitialRefFile(e.target.files?.[0] || null)
+                      }
+                    />
+                  </label>
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-2.5 pt-2">
                 <button

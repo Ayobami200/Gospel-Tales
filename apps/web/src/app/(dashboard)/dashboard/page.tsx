@@ -34,9 +34,8 @@ import type {
 const STATUS_BADGES: Record<ProductionStatus, string> = {
   planning: "bg-zinc-500/20 text-zinc-200 border-zinc-400/30",
   pre_production: "bg-sky-500/20 text-sky-200 border-sky-400/30",
-  production: "bg-amber-500/20 text-amber-200 border-amber-400/35",
+  in_production: "bg-amber-500/20 text-amber-200 border-amber-400/35",
   post_production: "bg-orange-500/20 text-orange-200 border-orange-400/30",
-  review: "bg-cyan-500/20 text-cyan-200 border-cyan-400/30",
   completed: "bg-emerald-500/20 text-emerald-200 border-emerald-400/30",
   archived: "bg-zinc-800/70 text-zinc-400 border-zinc-700/50",
 };
@@ -44,7 +43,7 @@ const STATUS_BADGES: Record<ProductionStatus, string> = {
 function getCoverImage(type: ProductionType, index: number): string {
   if (type === "series") return "/images/cover-series.jpg";
   if (type === "film") return "/images/cover-film.jpg";
-  if (type === "short") return "/images/studio-hero-banner.jpg";
+  if (type === "short_film") return "/images/studio-hero-banner.jpg";
   return index % 2 === 0 ? "/images/cover-film.jpg" : "/images/cover-series.jpg";
 }
 
@@ -633,8 +632,9 @@ export default function DashboardOverviewPage() {
                   >
                     <option value="film">Feature Film</option>
                     <option value="series">Episodic Series</option>
-                    <option value="short">Short Film</option>
-                    <option value="trailer">Teaser / Trailer</option>
+                    <option value="short_film">Short Film</option>
+                    <option value="documentary">Documentary</option>
+                    <option value="other">Teaser / Other</option>
                   </select>
                 </div>
 
@@ -651,9 +651,8 @@ export default function DashboardOverviewPage() {
                   >
                     <option value="planning">Planning</option>
                     <option value="pre_production">Pre-Production</option>
-                    <option value="production">Production</option>
+                    <option value="in_production">In Production</option>
                     <option value="post_production">Post-Production</option>
-                    <option value="review">Review</option>
                     <option value="completed">Completed</option>
                     <option value="archived">Archived</option>
                   </select>

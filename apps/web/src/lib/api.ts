@@ -42,7 +42,13 @@ export async function apiClient<T>(
     let errorMessage = "An error occurred with the API request";
     try {
       const errorData = await res.json();
-      errorMessage = errorData.detail || errorData.message || errorMessage;
+      if (Array.isArray(errorData.detail)) {
+        errorMessage = errorData.detail
+          .map((item: { msg?: string }) => item.msg || JSON.stringify(item))
+          .join("; ");
+      } else {
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      }
     } catch {
       errorMessage = `${res.status} ${res.statusText}`;
     }
@@ -127,7 +133,7 @@ export const productionApi = {
   ) =>
     apiClient<Episode>(`/productions/${productionId}/episodes`, {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, production_id: productionId }),
       token,
     }),
 
@@ -399,6 +405,50 @@ export const environmentApi = {
 
   deleteEnvironment: (id: string, token?: string) =>
     apiClient<void>(`/environments/${id}`, {
+      method: "DELETE",
+      token,
+    }),
+
+  uploadReference: async (
+    environmentId: string,
+    file: File,
+    referenceType: import("@/types/environment").EnvironmentReferenceType = "establishing",
+    notes?: string
+  ): Promise<import("@/types/environment").Environment> => {
+    const supabase = createClient();
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("reference_type", referenceType);
+    if (notes) formData.append("notes", notes);
+
+    const res = await fetch(
+      `${API_BASE_URL}/environments/${environmentId}/references`,
+      {
+        method: "POST",
+        headers: {
+          ...(session?.access_token
+            ? { Authorization: `Bearer ${session.access_token}` }
+            : {}),
+        },
+        body: formData,
+      }
+    );
+    if (!res.ok) {
+      let msg = "Failed to upload reference image";
+      try {
+        const err = await res.json();
+        msg = err.detail || msg;
+      } catch {}
+      throw new Error(msg);
+    }
+    return res.json();
+  },
+
+  deleteReference: (referenceId: string, token?: string) =>
+    apiClient<void>(`/environments/references/${referenceId}`, {
       method: "DELETE",
       token,
     }),

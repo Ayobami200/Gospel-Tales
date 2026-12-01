@@ -3,9 +3,14 @@ from collections.abc import Sequence
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
-from app.models.environment import Environment
+from app.models.environment import Environment, EnvironmentReference
 from app.models.production import ProductionEnvironment
+
+
+def _env_ref_options():
+    return selectinload(Environment.references).selectinload(EnvironmentReference.media_asset)
 
 
 class EnvironmentRepository:
@@ -23,6 +28,7 @@ class EnvironmentRepository:
         """List environments ordered alphabetically."""
         stmt = (
             select(Environment)
+            .options(_env_ref_options())
             .order_by(Environment.name.asc())
             .offset(skip)
             .limit(limit)
@@ -34,13 +40,21 @@ class EnvironmentRepository:
 
     async def get_by_id(self, environment_id: uuid.UUID) -> Environment | None:
         """Get environment by ID."""
-        stmt = select(Environment).where(Environment.id == environment_id)
+        stmt = (
+            select(Environment)
+            .options(_env_ref_options())
+            .where(Environment.id == environment_id)
+        )
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
     async def get_by_name(self, name: str) -> Environment | None:
         """Get environment by case-insensitive name."""
-        stmt = select(Environment).where(Environment.name.ilike(name))
+        stmt = (
+            select(Environment)
+            .options(_env_ref_options())
+            .where(Environment.name.ilike(name))
+        )
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
@@ -84,6 +98,7 @@ class EnvironmentRepository:
         """List environments linked to a production."""
         stmt = (
             select(Environment)
+            .options(_env_ref_options())
             .join(
                 ProductionEnvironment,
                 ProductionEnvironment.environment_id == Environment.id,

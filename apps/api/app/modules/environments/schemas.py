@@ -3,6 +3,25 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.models.enums import EnvironmentReferenceType
+
+
+class EnvironmentReferenceRead(BaseModel):
+    """Visual reference asset linked to an environment."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    environment_id: uuid.UUID
+    media_asset_id: uuid.UUID
+    reference_type: EnvironmentReferenceType
+    is_primary: bool
+    is_approved: bool
+    notes: str | None = None
+    sort_order: int
+    image_url: str | None = None
+    created_at: datetime
+
 
 class EnvironmentBase(BaseModel):
     name: str = Field(..., max_length=150)
@@ -33,6 +52,7 @@ class EnvironmentRead(EnvironmentBase):
     created_by_id: uuid.UUID
     created_at: datetime
     updated_at: datetime
+    references: list[EnvironmentReferenceRead] = []
 
 
 class BatchEnvironmentCreate(BaseModel):

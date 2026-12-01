@@ -1,11 +1,15 @@
-export type ProductionType = "film" | "series" | "short" | "trailer";
+export type ProductionType =
+  | "film"
+  | "series"
+  | "short_film"
+  | "documentary"
+  | "other";
 
 export type ProductionStatus =
   | "planning"
   | "pre_production"
-  | "production"
+  | "in_production"
   | "post_production"
-  | "review"
   | "completed"
   | "archived";
 

@@ -188,25 +188,31 @@ export default function ProductionDetailPage() {
 
         let eps = await productionApi.listEpisodes(productionId);
         if (eps.length === 0) {
-          const firstEp = await productionApi.createEpisode(productionId, {
-            title: "Episode 1: The Gathering",
-            episode_number: 1,
-          });
-          eps = [firstEp];
+          try {
+            const firstEp = await productionApi.createEpisode(productionId, {
+              title: "Episode 1: The Gathering",
+              episode_number: 1,
+            });
+            eps = [firstEp];
+          } catch (epErr) {
+            console.error("Failed to auto-create initial episode:", epErr);
+          }
         }
         if (!active) return;
         setEpisodes(eps);
-        setSelectedEpisode(eps[0]);
+        setSelectedEpisode(eps[0] ?? null);
 
-        const [loadedScenes, loadedShots] = await Promise.all([
-          scriptApi.listScenes(eps[0].id),
-          storyboardApi.listEpisodeShots(eps[0].id),
-        ]);
-        if (!active) return;
-        setScenes(loadedScenes);
-        setShots(loadedShots);
-        if (loadedScenes.length > 0) {
-          setActiveTab("scenes");
+        if (eps[0]) {
+          const [loadedScenes, loadedShots] = await Promise.all([
+            scriptApi.listScenes(eps[0].id),
+            storyboardApi.listEpisodeShots(eps[0].id),
+          ]);
+          if (!active) return;
+          setScenes(loadedScenes);
+          setShots(loadedShots);
+          if (loadedScenes.length > 0) {
+            setActiveTab("scenes");
+          }
         }
       } catch (err) {
         console.error(err);
