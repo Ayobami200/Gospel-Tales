@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     VIDEO_PROVIDER: str = "local_ffmpeg"
     VIDEO_API_KEY: str = ""
     VIDEO_API_BASE_URL: str = ""
+    XAI_API_KEY: str = ""
+    XAI_VIDEO_MODEL: str = "grok-imagine-video-1.5"
+    XAI_API_BASE_URL: str = "https://api.x.ai/v1"
     VIDEO_REQUEST_TIMEOUT_SECONDS: int = 180
     VIDEO_WEBHOOK_SECRET: str = ""
     STORAGE_BACKEND: str = "local"

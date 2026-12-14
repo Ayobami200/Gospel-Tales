@@ -266,6 +266,12 @@ export default function StorageSettingsPage() {
                     <option value="local_ffmpeg">
                       Local FFmpeg Studio (Free $0.00 Ken Burns + Voice)
                     </option>
+                    <option value="grok">
+                      xAI Grok Imagine Video 1.5 (XAI_API_KEY)
+                    </option>
+                    <option value="grok_lite">
+                      xAI Grok Imagine Video 1.5 Lite (XAI_API_KEY)
+                    </option>
                     <option value="runway">Runway Gen-3 / Gen-4 (API Key)</option>
                     <option value="kling">Kling Video AI (API Key)</option>
                     <option value="luma">Luma Dream Machine (API Key)</option>
